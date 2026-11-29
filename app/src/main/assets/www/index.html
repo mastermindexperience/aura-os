@@ -222,6 +222,7 @@
             <button type="button" class="btn-primary" id="btn-set-launcher">Сделать лаунчером</button>
             <button type="button" class="btn-small btn-ghost" id="btn-preview-launcher">Открыть сейчас</button>
           </div>
+          <button type="button" class="btn-small btn-ghost" id="btn-hidden-apps">Скрытые приложения (0)</button>
         </div>
 
         <div class="card">
@@ -365,7 +366,7 @@
         <div class="card">
           <div class="card-header-row">
             <h2 class="card-title">Обновление (GitHub Releases)</h2>
-            <span class="pill" id="app-ver-pill">v1.5.2</span>
+            <span class="pill" id="app-ver-pill">v1.6.0</span>
           </div>
           <p class="muted-text">Без фоновой слежки — проверка запускается только по кнопке. При наличии Root обновление ставится в один клик поверх старой версии.</p>
 
@@ -461,6 +462,18 @@
       <button type="button" class="btn-small btn-danger" id="btn-clear-slot">Очистить слот</button>
     </div>
     <div class="app-picker-list" id="app-picker-list"></div>
+  </dialog>
+
+  <!-- Native Modal Dialog for Hidden Apps -->
+  <dialog id="hidden-apps-dialog" aria-labelledby="hidden-apps-title" closedby="any">
+    <div class="dialog-head">
+      <h1 id="hidden-apps-title">Скрытые приложения</h1>
+      <form method="dialog">
+        <button type="submit" class="chip-btn" value="close" aria-label="Закрыть">✕</button>
+      </form>
+    </div>
+    <p class="muted-text" id="hidden-apps-empty">Нет скрытых приложений.</p>
+    <div class="app-picker-list" id="hidden-apps-list"></div>
   </dialog>
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>

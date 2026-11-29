@@ -14,7 +14,9 @@
     updateRepo: 'mastermindexperience/aura-os',
     dockTheme: 'liquid_glass',
     dockApps: [],
-    iconPack: 'ios15'
+    iconPack: 'ios15',
+    customLabels: {},
+    hiddenApps: []
   };
 
   const MOCK_APPS = [
@@ -139,6 +141,8 @@
     dockConfigCard.hidden = !isDock;
     appearanceCard.hidden = isDock;
     clockStyleRow.hidden = state.widgetType !== 'clock';
+    const hiddenCount = Array.isArray(state.hiddenApps) ? state.hiddenApps.length : 0;
+    document.getElementById('btn-hidden-apps').textContent = `Скрытые приложения (${hiddenCount})`;
     renderDockSlots();
     renderWidgetPreview();
   }
@@ -360,6 +364,50 @@
     } else {
       showToast('Открывает рабочий стол iOS 15 прямо на телефоне');
     }
+  });
+
+  // Hidden Apps Manager
+  const hiddenDlg = document.getElementById('hidden-apps-dialog');
+  const hiddenList = document.getElementById('hidden-apps-list');
+  const hiddenEmpty = document.getElementById('hidden-apps-empty');
+
+  function renderHiddenAppsList() {
+    hiddenList.innerHTML = '';
+    const hidden = Array.isArray(state.hiddenApps) ? state.hiddenApps : [];
+    hiddenEmpty.hidden = hidden.length > 0;
+    for (const pkg of hidden) {
+      const info = findAppInfo(pkg);
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'app-pick-row';
+      row.dataset.unhide = pkg;
+      if (info.icon) {
+        const img = document.createElement('img');
+        img.src = info.icon;
+        img.alt = '';
+        row.appendChild(img);
+      }
+      const txt = document.createElement('span');
+      txt.textContent = `${info.label} (нажми, чтобы вернуть)`;
+      row.appendChild(txt);
+      hiddenList.appendChild(row);
+    }
+  }
+
+  document.getElementById('btn-hidden-apps').addEventListener('click', () => {
+    renderHiddenAppsList();
+    if (!hiddenDlg.open) hiddenDlg.showModal();
+  });
+
+  hiddenList.addEventListener('click', e => {
+    const row = e.target.closest('[data-unhide]');
+    if (!row) return;
+    const pkg = row.dataset.unhide;
+    state.hiddenApps = (state.hiddenApps || []).filter(p => p !== pkg);
+    saveState(false);
+    syncControlsFromState();
+    renderHiddenAppsList();
+    showToast('Приложение возвращено на рабочий стол');
   });
 
   // App Picker for iOS Dock

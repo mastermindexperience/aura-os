@@ -162,7 +162,11 @@ class LauncherActivity : Activity() {
 
         // Preload all squircle bitmaps in ONE background pass so scrolling hits 120Hz with zero GC/layout churn
         bgExecutor.execute {
-            val apps = AppHelper.getLauncherApps(this)
+            val rawApps = AppHelper.getLauncherApps(this)
+            val apps = rawApps.map { app ->
+                val custom = cfg.customLabels[app.pkg]
+                if (!custom.isNullOrBlank()) app.copy(label = custom) else app
+            }
             for (app in apps) {
                 AppHelper.loadSquircleIcon(this, app.pkg, app.label, cfg.iconPack, 112)
             }
@@ -183,7 +187,8 @@ class LauncherActivity : Activity() {
     private fun renderPages(cfg: WidgetConfig) {
         pager.removeAllViews()
         val dockSet = cfg.dockApps.toSet()
-        val desktopApps = allApps.filter { it.pkg !in dockSet }
+        val hiddenSet = cfg.hiddenApps.toSet()
+        val desktopApps = allApps.filter { it.pkg !in dockSet && it.pkg !in hiddenSet }
 
         // Page 0: Today View
         pager.addView(buildTodayViewPage(cfg))
@@ -308,7 +313,8 @@ class LauncherActivity : Activity() {
             setPadding(dp(4), 0, 0, dp(14))
         })
 
-        val grouped = allApps.groupBy { it.category }
+        val hiddenSet = cfg.hiddenApps.toSet()
+        val grouped = allApps.filter { it.pkg !in hiddenSet }.groupBy { it.category }
         for ((cat, list) in grouped) {
             val catBox = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -910,6 +916,18 @@ class LauncherActivity : Activity() {
                 WidgetRenderer.refreshAll(this)
                 reloadDesktop(force = true)
             },
+            Triple("Переименовать ярлык", "#FFFFFF") {
+                showRenameAppDialog(pkg, label)
+            },
+            Triple("Скрыть с экрана", "#FFFFFF") {
+                val hidden = cfg.hiddenApps.toMutableList()
+                if (!hidden.contains(pkg)) hidden.add(pkg)
+                val nextDock = cfg.dockApps.filter { it != pkg }
+                val nextCfg = cfg.copy(hiddenApps = hidden, dockApps = nextDock)
+                WidgetPrefs.save(this, nextCfg.toJson())
+                WidgetRenderer.refreshAll(this)
+                reloadDesktop(force = true)
+            },
             Triple("О приложении", "#FFFFFF") {
                 val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                     data = Uri.parse("package:$pkg")
@@ -977,6 +995,82 @@ class LauncherActivity : Activity() {
             .setDuration(220)
             .setInterpolator(android.view.animation.OvershootInterpolator(1.05f))
             .start()
+    }
+
+    private fun showRenameAppDialog(pkg: String, currentLabel: String) {
+        val backdrop = FrameLayout(this).apply {
+            setBackgroundColor(Color.parseColor("#99000000"))
+            isClickable = true
+        }
+        val dismiss = { rootFrame.removeView(backdrop) }
+        backdrop.setOnClickListener { dismiss() }
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_widget_liquid_glass)
+            setPadding(dp(18), dp(16), dp(18), dp(16))
+            layoutParams = FrameLayout.LayoutParams(dp(290), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER)
+            setOnClickListener { /* consume */ }
+        }
+
+        val title = TextView(this).apply {
+            text = "Переименовать ярлык"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, 0, 0, dp(10))
+        }
+
+        val input = EditText(this).apply {
+            setText(currentLabel)
+            setSelection(text.length)
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.parseColor("#80FFFFFF"))
+            hint = "Новое название"
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#33FFFFFF"))
+                cornerRadius = dp(12).toFloat()
+            }
+        }
+
+        val btnRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(12), 0, 0)
+        }
+
+        val resetBtn = makeCcTile("Сбросить", "#3A3A40") {
+            val cfg = WidgetPrefs.load(this)
+            val nextLabels = cfg.customLabels.toMutableMap().apply { remove(pkg) }
+            WidgetPrefs.save(this, cfg.copy(customLabels = nextLabels).toJson())
+            dismiss()
+            reloadDesktop(force = true)
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(8) }
+        }
+
+        val saveBtn = makeCcTile("Сохранить", "#0A84FF") {
+            val newName = input.text.toString().trim()
+            val cfg = WidgetPrefs.load(this)
+            val nextLabels = cfg.customLabels.toMutableMap()
+            if (newName.isNotEmpty()) nextLabels[pkg] = newName else nextLabels.remove(pkg)
+            WidgetPrefs.save(this, cfg.copy(customLabels = nextLabels).toJson())
+            dismiss()
+            reloadDesktop(force = true)
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f)
+        }
+
+        btnRow.addView(resetBtn)
+        btnRow.addView(saveBtn)
+        card.addView(title)
+        card.addView(input)
+        card.addView(btnRow)
+        backdrop.addView(card)
+        rootFrame.addView(backdrop, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        ))
     }
 
     private fun launchPackage(pkg: String) {
