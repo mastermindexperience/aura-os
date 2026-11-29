@@ -6,7 +6,7 @@ import org.json.JSONObject
 
 data class WidgetConfig(
     val widgetType: String = "clock",
-    val theme: String = "oled",
+    val theme: String = "liquid_glass",
     val accent: String = "#0A84FF",
     val clockStyle: String = "analog",
     val use24h: Boolean = true,
@@ -15,7 +15,7 @@ data class WidgetConfig(
     val islandEnabled: Boolean = false,
     val homeBarEnabled: Boolean = false,
     val updateRepo: String = "mastermindexperience/aura-os",
-    val dockTheme: String = "glass_dark",
+    val dockTheme: String = "liquid_glass",
     val dockApps: List<String> = emptyList(),
     val iconPack: String = "ios15"
 ) {
@@ -50,7 +50,7 @@ data class WidgetConfig(
                 }
                 WidgetConfig(
                     widgetType = j.optString("widgetType", "clock"),
-                    theme = j.optString("theme", "oled"),
+                    theme = j.optString("theme", "liquid_glass"),
                     accent = j.optString("accent", "#0A84FF"),
                     clockStyle = j.optString("clockStyle", "analog"),
                     use24h = j.optBoolean("use24h", true),
@@ -59,7 +59,7 @@ data class WidgetConfig(
                     islandEnabled = j.optBoolean("islandEnabled", false),
                     homeBarEnabled = j.optBoolean("homeBarEnabled", false),
                     updateRepo = j.optString("updateRepo", "mastermindexperience/aura-os"),
-                    dockTheme = j.optString("dockTheme", "glass_dark"),
+                    dockTheme = j.optString("dockTheme", "liquid_glass"),
                     dockApps = apps,
                     iconPack = j.optString("iconPack", "ios15")
                 )

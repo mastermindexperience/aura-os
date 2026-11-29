@@ -1,6 +1,7 @@
 package com.auraos.customizer
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
@@ -17,39 +18,39 @@ import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.VelocityTracker
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
-import android.widget.AnalogClock
+import android.view.animation.PathInterpolator
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.GridLayout
-import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.OverScroller
 import android.widget.ScrollView
 import android.widget.TextClock
 import android.widget.TextView
 import java.util.Calendar
 import java.util.Locale
 import java.util.concurrent.Executors
+import kotlin.math.abs
 
 class LauncherActivity : Activity() {
 
-    private val bgExecutor = Executors.newFixedThreadPool(2)
+    private val bgExecutor = Executors.newSingleThreadExecutor()
     private val uiHandler = Handler(Looper.getMainLooper())
 
     private lateinit var rootFrame: FrameLayout
-    private lateinit var pagerScroll: HorizontalScrollView
-    private lateinit var pagesRow: LinearLayout
+    private lateinit var pager: IosSnapPager
     private lateinit var dockContainer: LinearLayout
     private lateinit var dotsContainer: LinearLayout
     private lateinit var spotlightOverlay: FrameLayout
     private lateinit var controlCenterOverlay: FrameLayout
 
     private var allApps: List<LauncherAppInfo> = emptyList()
-    private var currentPage = 1 // Start on Main Home Page (Page 0 = Today View, Page 1 = Home, Page 2+ = Apps, Last = App Library)
-    private var totalPages = 3
-    private var screenWidth = 1080
+    private var currentPage = 1 // 0 = Today View, 1 = Home iOS 15, 2..N-2 = Apps, N-1 = App Library
     private var torchOn = false
     private var lastConfigSig = ""
 
@@ -64,42 +65,24 @@ class LauncherActivity : Activity() {
                 or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
         )
 
-        screenWidth = resources.displayMetrics.widthPixels
-
         rootFrame = FrameLayout(this)
 
-        pagerScroll = object : HorizontalScrollView(this) {
-            override fun onTouchEvent(ev: MotionEvent): Boolean {
-                val res = super.onTouchEvent(ev)
-                if (ev.action == MotionEvent.ACTION_UP || ev.action == MotionEvent.ACTION_CANCEL) {
-                    val targetPage = ((scrollX + screenWidth / 2) / screenWidth).coerceIn(0, totalPages - 1)
-                    snapToPage(targetPage)
-                }
-                return res
-            }
-        }.apply {
-            isHorizontalScrollBarEnabled = false
-            overScrollMode = View.OVER_SCROLL_NEVER
+        pager = IosSnapPager(this) { newPage ->
+            currentPage = newPage
+            updateDots()
         }
-
-        pagesRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
+        rootFrame.addView(
+            pager,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
-        }
-        pagerScroll.addView(pagesRow)
-        rootFrame.addView(pagerScroll, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT
-        ))
+        )
 
-        // Floating iOS 15 Page Dots + Search Pill + Dock at bottom
         val bottomChrome = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(14), 0, dp(14), dp(22))
+            setPadding(dp(16), 0, dp(16), dp(22))
         }
 
         val searchControlBar = LinearLayout(this).apply {
@@ -123,21 +106,24 @@ class LauncherActivity : Activity() {
         dockContainer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(dp(10), dp(10), dp(10), dp(10))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(80)
+                dp(82)
             )
         }
 
         bottomChrome.addView(searchControlBar)
         bottomChrome.addView(dockContainer)
 
-        rootFrame.addView(bottomChrome, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            Gravity.BOTTOM
-        ))
+        rootFrame.addView(
+            bottomChrome,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM
+            )
+        )
 
         spotlightOverlay = buildSpotlightOverlay()
         controlCenterOverlay = buildControlCenterOverlay()
@@ -153,12 +139,13 @@ class LauncherActivity : Activity() {
         reloadDesktop(force = false)
     }
 
+    @Deprecated("Deprecated in Java")
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
         when {
             spotlightOverlay.visibility == View.VISIBLE -> showSpotlight(false)
             controlCenterOverlay.visibility == View.VISIBLE -> showControlCenter(false)
-            currentPage != 1 -> snapToPage(1)
+            currentPage != 1 -> pager.smoothSnapTo(1)
         }
     }
 
@@ -173,95 +160,92 @@ class LauncherActivity : Activity() {
         if (!force && sig == lastConfigSig) return
         lastConfigSig = sig
 
+        // Preload all squircle bitmaps in ONE background pass so scrolling hits 120Hz with zero GC/layout churn
         bgExecutor.execute {
             val apps = AppHelper.getLauncherApps(this)
+            for (app in apps) {
+                AppHelper.loadSquircleIcon(this, app.pkg, app.label, cfg.iconPack, 112)
+            }
+            for (pkg in cfg.dockApps) {
+                val lbl = apps.firstOrNull { it.pkg == pkg }?.label ?: ""
+                AppHelper.loadSquircleIcon(this, pkg, lbl, cfg.iconPack, 112)
+            }
             uiHandler.post {
                 allApps = apps
                 renderPages(cfg)
                 renderDock(cfg)
-                pagerScroll.post {
-                    pagerScroll.scrollTo(currentPage * screenWidth, 0)
-                    updateDots()
-                }
+                pager.jumpToPage(currentPage.coerceIn(0, (pager.childCount - 1).coerceAtLeast(0)))
+                updateDots()
             }
         }
     }
 
     private fun renderPages(cfg: WidgetConfig) {
-        pagesRow.removeAllViews()
+        pager.removeAllViews()
         val dockSet = cfg.dockApps.toSet()
         val desktopApps = allApps.filter { it.pkg !in dockSet }
 
-        // Page 0: Today View (Widgets + Quick Gemini)
-        pagesRow.addView(buildTodayViewPage(cfg))
+        // Page 0: Today View
+        pager.addView(buildTodayViewPage(cfg))
 
-        // Page 1: iOS 15 Main Home Page (Top 2x2 Clock + 2x2 Calendar + 12 apps grid)
-        val firstBatch = desktopApps.take(12)
-        pagesRow.addView(buildMainHomePage(cfg, firstBatch))
+        // Page 1: iOS 15 Reference Home Page (Clock + Calendar 2x2, MD-Clock 4x2 Liquid Glass, 4 apps)
+        val firstRowApps = desktopApps.take(4)
+        pager.addView(buildMainHomePage(cfg, firstRowApps))
 
-        // Page 2+: Overflow app pages (20 apps per page, 4x5)
-        val remaining = desktopApps.drop(12)
-        val extraChunks = if (remaining.isEmpty()) emptyList() else remaining.chunked(20)
-        for (chunk in extraChunks) {
-            pagesRow.addView(buildAppsOnlyPage(cfg, chunk))
+        // Page 2+: App pages (4x5 = 20 square icons per page)
+        val remaining = desktopApps.drop(4)
+        val chunks = if (remaining.isEmpty()) emptyList() else remaining.chunked(20)
+        for (chunk in chunks) {
+            pager.addView(buildAppsOnlyPage(cfg, chunk))
         }
 
-        // Last Page: iOS 15 App Library
-        pagesRow.addView(buildAppLibraryPage(cfg))
+        // Last Page: App Library
+        pager.addView(buildAppLibraryPage(cfg))
 
-        totalPages = pagesRow.childCount
-        currentPage = currentPage.coerceIn(0, totalPages - 1)
+        currentPage = currentPage.coerceIn(0, pager.childCount - 1)
         updateDots()
     }
 
     private fun buildTodayViewPage(cfg: WidgetConfig): View {
         val scroll = ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
-            layoutParams = LinearLayout.LayoutParams(screenWidth, ViewGroup.LayoutParams.MATCH_PARENT)
         }
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(48), dp(16), dp(145))
+            setPadding(dp(16), dp(48), dp(16), dp(150))
         }
 
         val header = TextView(this).apply {
-            text = "Виджеты iOS 15"
+            text = "Виджеты"
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
             typeface = Typeface.DEFAULT_BOLD
-            setShadowLayer(4f, 0f, 1f, Color.parseColor("#66000000"))
             setPadding(dp(4), 0, 0, dp(14))
         }
         col.addView(header)
 
-        val topRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-        }
-        val clockCard = buildNativeClockCard(cfg).apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(164), 1f).apply { marginEnd = dp(12) }
-        }
-        val calCard = buildNativeCalendarCard(cfg).apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(164), 1f)
-        }
-        topRow.addView(clockCard)
-        topRow.addView(calCard)
+        val topRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        topRow.addView(wrapWithCaption(buildNativeClockCard(cfg), "Clock", dp(164)).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(14) }
+        })
+        topRow.addView(wrapWithCaption(buildNativeCalendarCard(cfg), "Calendar", dp(164)).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
         col.addView(topRow)
 
-        val stackCard = buildNativeBatteryTelemetryCard(cfg).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(132)).apply {
-                topMargin = dp(12)
-            }
-        }
-        col.addView(stackCard)
-
-        val studioCard = makeActionCard("⚙ Студия AuraOS", "Настроить виджеты, иконки iOS 15 и Root-твики") {
-            startActivity(Intent(this, MainActivity::class.java))
-        }.apply {
+        col.addView(wrapWithCaption(buildNativeBatteryTelemetryCard(cfg), "Batteries", dp(128)).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = dp(12)
             }
-        }
-        col.addView(studioCard)
+        })
+
+        col.addView(makeActionCard("⚙ Студия AuraOS", "Темы Liquid Glass, иконки и Root-твики") {
+            startActivity(Intent(this, MainActivity::class.java))
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(14)
+            }
+        })
 
         scroll.addView(col)
         return scroll
@@ -270,83 +254,78 @@ class LauncherActivity : Activity() {
     private fun buildMainHomePage(cfg: WidgetConfig, apps: List<LauncherAppInfo>): View {
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(48), dp(16), dp(138))
-            layoutParams = LinearLayout.LayoutParams(screenWidth, ViewGroup.LayoutParams.MATCH_PARENT)
+            setPadding(dp(16), dp(46), dp(16), dp(140))
         }
 
-        // Top 2x2 iOS Clock + 2x2 iOS Calendar side-by-side
-        val widgetsRow = LinearLayout(this).apply {
+        // Top 2x2 iOS Clock + 2x2 iOS Calendar (matches reference photos)
+        val row1 = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(0, 0, 0, dp(16))
+            setPadding(0, 0, 0, dp(10))
         }
-        val clockCard = buildNativeClockCard(cfg).apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(160), 1f).apply { marginEnd = dp(14) }
-        }
-        val calCard = buildNativeCalendarCard(cfg).apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(160), 1f)
-        }
-        widgetsRow.addView(clockCard)
-        widgetsRow.addView(calCard)
-        col.addView(widgetsRow)
+        row1.addView(wrapWithCaption(buildNativeClockCard(cfg), "Clock", dp(156)).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(14) }
+        })
+        row1.addView(wrapWithCaption(buildNativeCalendarCard(cfg), "Calendar", dp(156)).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        col.addView(row1)
 
-        col.addView(buildAppGrid(cfg, apps))
+        // Middle 4x2 Liquid Glass MD-Clock + Mini Month Calendar (matches reference photo 1)
+        col.addView(wrapWithCaption(buildNativeStackCard(cfg), "MD Clock", dp(138)).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(12)
+            }
+        })
+
+        // Bottom row of 4 square squircle icons
+        if (apps.isNotEmpty()) {
+            col.addView(buildAppGrid(cfg, apps))
+        }
         return col
     }
 
     private fun buildAppsOnlyPage(cfg: WidgetConfig, apps: List<LauncherAppInfo>): View {
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(50), dp(16), dp(138))
-            layoutParams = LinearLayout.LayoutParams(screenWidth, ViewGroup.LayoutParams.MATCH_PARENT)
+            setPadding(dp(16), dp(50), dp(16), dp(140))
         }
         col.addView(buildAppGrid(cfg, apps))
         return col
     }
 
     private fun buildAppLibraryPage(cfg: WidgetConfig): View {
-        val scroll = ScrollView(this).apply {
-            isVerticalScrollBarEnabled = false
-            layoutParams = LinearLayout.LayoutParams(screenWidth, ViewGroup.LayoutParams.MATCH_PARENT)
-        }
+        val scroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false }
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(48), dp(16), dp(145))
+            setPadding(dp(16), dp(48), dp(16), dp(150))
         }
 
-        val title = TextView(this).apply {
+        col.addView(TextView(this).apply {
             text = "Библиотека приложений"
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 21f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
             typeface = Typeface.DEFAULT_BOLD
-            setShadowLayer(4f, 0f, 1f, Color.parseColor("#66000000"))
-            setPadding(dp(4), 0, 0, dp(12))
-        }
-        col.addView(title)
+            setPadding(dp(4), 0, 0, dp(14))
+        })
 
         val grouped = allApps.groupBy { it.category }
         for ((cat, list) in grouped) {
             val catBox = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                background = GradientDrawable().apply {
-                    setColor(Color.parseColor("#8C1C1C22"))
-                    cornerRadius = dp(24).toFloat()
-                    setStroke(dp(1), Color.parseColor("#29FFFFFF"))
-                }
+                setBackgroundResource(R.drawable.bg_widget_liquid_glass)
                 setPadding(dp(14), dp(12), dp(14), dp(12))
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { bottomMargin = dp(12) }
             }
-
-            val catTitle = TextView(this).apply {
+            catBox.addView(TextView(this).apply {
                 text = "$cat (${list.size})"
-                setTextColor(Color.parseColor("#E5FFFFFF"))
+                setTextColor(Color.WHITE)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
                 typeface = Typeface.DEFAULT_BOLD
-                setPadding(dp(4), 0, 0, dp(10))
-            }
-            catBox.addView(catTitle)
+                setPadding(dp(4), 0, 0, dp(8))
+            })
             catBox.addView(buildAppGrid(cfg, list))
             col.addView(catBox)
         }
@@ -367,7 +346,7 @@ class LauncherActivity : Activity() {
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
-                setPadding(dp(4), dp(6), dp(4), dp(10))
+                setPadding(dp(4), dp(5), dp(4), dp(8))
                 layoutParams = GridLayout.LayoutParams().apply {
                     width = 0
                     columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
@@ -380,10 +359,11 @@ class LauncherActivity : Activity() {
             }
 
             val iv = ImageView(this).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(56), dp(56))
+                layoutParams = LinearLayout.LayoutParams(dp(58), dp(58))
                 scaleType = ImageView.ScaleType.FIT_CENTER
+                val bmp = AppHelper.loadSquircleIcon(this@LauncherActivity, app.pkg, app.label, cfg.iconPack, 112)
+                if (bmp != null) setImageBitmap(bmp)
             }
-            loadIconAsync(app.pkg, app.label, cfg.iconPack, iv)
 
             val tv = TextView(this).apply {
                 text = app.label
@@ -392,8 +372,7 @@ class LauncherActivity : Activity() {
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 gravity = Gravity.CENTER
-                setPadding(0, dp(5), 0, 0)
-                setShadowLayer(4f, 0f, 1f, Color.parseColor("#B3000000"))
+                setPadding(0, dp(4), 0, 0)
             }
 
             item.addView(iv)
@@ -405,16 +384,12 @@ class LauncherActivity : Activity() {
 
     private fun renderDock(cfg: WidgetConfig) {
         dockContainer.removeAllViews()
-        val bgColor = when (cfg.dockTheme) {
-            "glass_light" -> Color.parseColor("#55FFFFFF")
-            "oled" -> Color.parseColor("#D9000000")
-            "sunset" -> Color.parseColor("#A6261B47")
-            else -> Color.parseColor("#991C1C22")
-        }
-        dockContainer.background = GradientDrawable().apply {
-            setColor(bgColor)
-            cornerRadius = dp(28).toFloat()
-            setStroke(dp(1), Color.parseColor("#38FFFFFF"))
+        when (cfg.dockTheme) {
+            "glass_light" -> dockContainer.setBackgroundResource(R.drawable.bg_dock_ios_light)
+            "glass_dark" -> dockContainer.setBackgroundResource(R.drawable.bg_dock_ios_dark)
+            "oled" -> dockContainer.setBackgroundResource(R.drawable.bg_widget_oled)
+            "sunset" -> dockContainer.setBackgroundResource(R.drawable.bg_widget_sunset)
+            else -> dockContainer.setBackgroundResource(R.drawable.bg_dock_liquid_glass)
         }
 
         val apps = cfg.dockApps.take(4)
@@ -429,47 +404,45 @@ class LauncherActivity : Activity() {
                 }
             }
             val iv = ImageView(this).apply {
-                layoutParams = FrameLayout.LayoutParams(dp(56), dp(56), Gravity.CENTER)
+                layoutParams = FrameLayout.LayoutParams(dp(58), dp(58), Gravity.CENTER)
                 scaleType = ImageView.ScaleType.FIT_CENTER
+                val bmp = AppHelper.loadSquircleIcon(this@LauncherActivity, pkg, info?.label ?: "", cfg.iconPack, 112)
+                if (bmp != null) setImageBitmap(bmp)
             }
-            loadIconAsync(pkg, info?.label ?: "", cfg.iconPack, iv)
             slot.addView(iv)
             dockContainer.addView(slot)
         }
     }
 
+    private fun wrapWithCaption(card: View, caption: String, cardHeightPx: Int): LinearLayout {
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, cardHeightPx))
+            addView(TextView(this@LauncherActivity).apply {
+                text = caption
+                setTextColor(Color.WHITE)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+                gravity = Gravity.CENTER
+                setPadding(0, dp(4), 0, 0)
+            })
+        }
+    }
+
     private fun buildNativeClockCard(cfg: WidgetConfig): View {
         val isLight = cfg.theme == "light"
-        val card = FrameLayout(this).apply {
-            background = cardDrawable(cfg.theme)
-            setPadding(dp(6), dp(6), dp(6), dp(6))
-            setOnClickListener {
-                startActivity(Intent(this@LauncherActivity, MainActivity::class.java))
-            }
-        }
+        val view = layoutInflater.inflate(R.layout.widget_clock_2x2, null)
+        applyWidgetBg(view, cfg.theme)
+        view.setOnClickListener { startActivity(Intent(this, MainActivity::class.java)) }
+
         if (cfg.clockStyle == "analog") {
-            @Suppress("DEPRECATION")
-            val ac = AnalogClock(this).apply {
-                layoutParams = FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT
-                )
-            }
-            // Inflate full-bleed clock layout for guaranteed dial/hand resources
-            val view = layoutInflater.inflate(R.layout.widget_clock_2x2, card, false)
-            view.background = null
             view.findViewById<View>(R.id.clock_digital_wrap).visibility = View.GONE
             view.findViewById<View>(R.id.clock_analog_wrap).visibility = View.VISIBLE
             view.findViewById<View>(R.id.ac_clock_analog_dark).visibility = if (isLight) View.GONE else View.VISIBLE
             view.findViewById<View>(R.id.ac_clock_analog_light).visibility = if (isLight) View.VISIBLE else View.GONE
-            card.addView(view)
-            ac.visibility = View.GONE
         } else {
-            val view = layoutInflater.inflate(R.layout.widget_clock_2x2, card, false)
-            view.background = null
             val tc = view.findViewById<TextClock>(R.id.tc_clock_time)
-            val txtColor = if (isLight) Color.parseColor("#111113") else Color.WHITE
-            tc.setTextColor(txtColor)
+            tc.setTextColor(if (isLight) Color.parseColor("#111113") else Color.WHITE)
             val cal = Calendar.getInstance()
             val day = arrayOf("ВОСКРЕСЕНЬЕ", "ПОНЕДЕЛЬНИК", "ВТОРНИК", "СРЕДА", "ЧЕТВЕРГ", "ПЯТНИЦА", "СУББОТА")[cal.get(Calendar.DAY_OF_WEEK) - 1]
             view.findViewById<TextView>(R.id.tv_clock_day).apply {
@@ -479,28 +452,24 @@ class LauncherActivity : Activity() {
             view.findViewById<TextView>(R.id.tv_clock_bat).visibility = View.GONE
             view.findViewById<TextView>(R.id.tv_clock_sub).apply {
                 text = cfg.note
-                setTextColor(if (isLight) Color.parseColor("#636366") else Color.parseColor("#B3FFFFFF"))
+                setTextColor(if (isLight) Color.parseColor("#636366") else Color.parseColor("#CCFFFFFF"))
             }
-            card.addView(view)
         }
-        return card
+        return view
     }
 
     private fun buildNativeCalendarCard(cfg: WidgetConfig): View {
         val isLight = cfg.theme == "light"
-        val card = FrameLayout(this).apply {
-            background = cardDrawable(cfg.theme)
-            setOnClickListener {
-                startActivity(Intent(this@LauncherActivity, MainActivity::class.java))
-            }
-        }
-        val view = layoutInflater.inflate(R.layout.widget_calendar_2x2, card, false)
-        view.background = null
+        val view = layoutInflater.inflate(R.layout.widget_calendar_2x2, null)
+        applyWidgetBg(view, cfg.theme)
+        view.setOnClickListener { startActivity(Intent(this, MainActivity::class.java)) }
+
         val cal = Calendar.getInstance()
         val dayName = arrayOf("ВОСКРЕСЕНЬЕ", "ПОНЕДЕЛЬНИК", "ВТОРНИК", "СРЕДА", "ЧЕТВЕРГ", "ПЯТНИЦА", "СУББОТА")[cal.get(Calendar.DAY_OF_WEEK) - 1]
         val monthShort = arrayOf("ЯНВ.", "ФЕВР.", "МАРТА", "АПР.", "МАЯ", "ИЮНЯ", "ИЮЛЯ", "АВГ.", "СЕНТ.", "ОКТ.", "НОЯБ.", "ДЕК.")[cal.get(Calendar.MONTH)]
         val primary = if (isLight) Color.parseColor("#111113") else Color.WHITE
-        val muted = if (isLight) Color.parseColor("#636366") else Color.parseColor("#99FFFFFF")
+        val muted = if (isLight) Color.parseColor("#636366") else Color.parseColor("#B3FFFFFF")
+
         view.findViewById<TextView>(R.id.tv_cal_weekday).text = dayName
         view.findViewById<TextView>(R.id.tv_cal_month).apply {
             text = monthShort
@@ -514,8 +483,26 @@ class LauncherActivity : Activity() {
             text = cfg.note.ifBlank { "Событий больше нет" }
             setTextColor(primary)
         }
-        card.addView(view)
-        return card
+        return view
+    }
+
+    private fun buildNativeStackCard(cfg: WidgetConfig): View {
+        val isLight = cfg.theme == "light"
+        val tel = TelemetryHelper.collect(this, includeRootCheck = false)
+        val view = layoutInflater.inflate(R.layout.widget_stack_4x2, null)
+        applyWidgetBg(view, cfg.theme)
+        view.setOnClickListener { startActivity(Intent(this, MainActivity::class.java)) }
+
+        val primary = if (isLight) Color.parseColor("#111113") else Color.WHITE
+        val muted = if (isLight) Color.parseColor("#636366") else Color.parseColor("#CCFFFFFF")
+        view.findViewById<TextClock>(R.id.tc_stack_time).setTextColor(primary)
+        view.findViewById<TextView>(R.id.tv_stack_note).apply {
+            text = "${tel.batteryPct}% • ${cfg.note.ifBlank { "AuraOS" }}"
+            setTextColor(muted)
+        }
+        view.findViewById<ImageView>(R.id.iv_stack_calendar)
+            .setImageBitmap(WidgetRenderer.renderMiniCalendarBitmap(isLight))
+        return view
     }
 
     private fun buildNativeBatteryTelemetryCard(cfg: WidgetConfig): View {
@@ -524,12 +511,11 @@ class LauncherActivity : Activity() {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = cardDrawable(cfg.theme)
             setPadding(dp(18), dp(14), dp(18), dp(14))
-            setOnClickListener {
-                startActivity(Intent(this@LauncherActivity, MainActivity::class.java))
-            }
+            setOnClickListener { startActivity(Intent(this@LauncherActivity, MainActivity::class.java)) }
         }
+        applyWidgetBg(card, cfg.theme)
+
         val left = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
@@ -543,12 +529,12 @@ class LauncherActivity : Activity() {
         left.addView(TextView(this).apply {
             text = "${tel.batteryPct}%"
             setTextColor(if (isLight) Color.parseColor("#111113") else Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 32f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 30f)
             typeface = Typeface.DEFAULT_BOLD
         })
         left.addView(TextView(this).apply {
             text = "${tel.batteryTemp}°C • RAM ${tel.ramUsedGb}/${tel.ramTotalGb} GB"
-            setTextColor(if (isLight) Color.parseColor("#636366") else Color.parseColor("#B3FFFFFF"))
+            setTextColor(if (isLight) Color.parseColor("#636366") else Color.parseColor("#CCFFFFFF"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
         })
 
@@ -566,29 +552,20 @@ class LauncherActivity : Activity() {
         return card
     }
 
-    private fun cardDrawable(theme: String): GradientDrawable {
-        val bg = when (theme) {
-            "light" -> Color.parseColor("#F2FFFFFF")
-            "dark" -> Color.parseColor("#D91C1C1E")
-            "sunset" -> Color.parseColor("#E62A1B54")
-            else -> Color.parseColor("#F2000000")
-        }
-        val stroke = if (theme == "light") Color.parseColor("#1A000000") else Color.parseColor("#2EFFFFFF")
-        return GradientDrawable().apply {
-            setColor(bg)
-            cornerRadius = dp(26).toFloat()
-            setStroke(dp(1), stroke)
+    private fun applyWidgetBg(view: View, theme: String) {
+        when (theme) {
+            "dark" -> view.setBackgroundResource(R.drawable.bg_widget_dark)
+            "light" -> view.setBackgroundResource(R.drawable.bg_widget_light)
+            "sunset" -> view.setBackgroundResource(R.drawable.bg_widget_sunset)
+            "oled" -> view.setBackgroundResource(R.drawable.bg_widget_oled)
+            else -> view.setBackgroundResource(R.drawable.bg_widget_liquid_glass)
         }
     }
 
     private fun makeActionCard(title: String, sub: String, onClick: () -> Unit): LinearLayout {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#B31C1C22"))
-                cornerRadius = dp(22).toFloat()
-                setStroke(dp(1), Color.parseColor("#2EFFFFFF"))
-            }
+            setBackgroundResource(R.drawable.bg_widget_liquid_glass)
             setPadding(dp(16), dp(14), dp(16), dp(14))
             setOnClickListener { onClick() }
             addView(TextView(this@LauncherActivity).apply {
@@ -599,7 +576,7 @@ class LauncherActivity : Activity() {
             })
             addView(TextView(this@LauncherActivity).apply {
                 text = sub
-                setTextColor(Color.parseColor("#B3FFFFFF"))
+                setTextColor(Color.parseColor("#CCFFFFFF"))
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                 setPadding(0, dp(3), 0, 0)
             })
@@ -628,10 +605,7 @@ class LauncherActivity : Activity() {
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             setPadding(dp(16), dp(12), dp(16), dp(12))
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#2C2C32"))
-                cornerRadius = dp(16).toFloat()
-            }
+            setBackgroundResource(R.drawable.bg_dock_liquid_glass)
         }
         val resultsScroll = ScrollView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
@@ -680,9 +654,10 @@ class LauncherActivity : Activity() {
                     }
                 }
                 val iv = ImageView(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(dp(52), dp(52))
+                    layoutParams = LinearLayout.LayoutParams(dp(54), dp(54))
+                    val bmp = AppHelper.loadSquircleIcon(this@LauncherActivity, app.pkg, app.label, cfg.iconPack, 112)
+                    if (bmp != null) setImageBitmap(bmp)
                 }
-                loadIconAsync(app.pkg, app.label, cfg.iconPack, iv)
                 val tv = TextView(this).apply {
                     text = app.label
                     setTextColor(Color.WHITE)
@@ -734,14 +709,13 @@ class LauncherActivity : Activity() {
             setOnClickListener { /* consume */ }
         }
 
-        val title = TextView(this).apply {
-            text = "Пункт управления iOS 15"
+        panel.addView(TextView(this).apply {
+            text = "Пункт управления"
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
             typeface = Typeface.DEFAULT_BOLD
             setPadding(0, 0, 0, dp(16))
-        }
-        panel.addView(title)
+        })
 
         val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         row1.addView(makeCcTile("Wi-Fi", "#0A84FF") {
@@ -801,7 +775,7 @@ class LauncherActivity : Activity() {
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
                 setColor(Color.parseColor(colorHex))
-                cornerRadius = dp(20).toFloat()
+                cornerRadius = dp(22).toFloat()
             }
             setOnClickListener { onClick() }
         }
@@ -813,12 +787,8 @@ class LauncherActivity : Activity() {
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
             typeface = Typeface.DEFAULT_BOLD
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#731C1C22"))
-                cornerRadius = dp(99).toFloat()
-                setStroke(dp(1), Color.parseColor("#2EFFFFFF"))
-            }
-            setPadding(dp(11), dp(5), dp(11), dp(5))
+            setBackgroundResource(R.drawable.bg_dock_liquid_glass)
+            setPadding(dp(12), dp(5), dp(12), dp(5))
             setOnClickListener { onClick() }
         }
     }
@@ -826,25 +796,32 @@ class LauncherActivity : Activity() {
     private fun showSpotlight(show: Boolean) {
         if (show) {
             (spotlightOverlay.tag as? Runnable)?.run()
+            spotlightOverlay.alpha = 0f
             spotlightOverlay.visibility = View.VISIBLE
+            spotlightOverlay.animate().alpha(1f).setDuration(180).start()
         } else {
-            spotlightOverlay.visibility = View.GONE
+            spotlightOverlay.animate().alpha(0f).setDuration(140).withEndAction {
+                spotlightOverlay.visibility = View.GONE
+            }.start()
         }
     }
 
     private fun showControlCenter(show: Boolean) {
-        controlCenterOverlay.visibility = if (show) View.VISIBLE else View.GONE
-    }
-
-    private fun snapToPage(page: Int) {
-        currentPage = page.coerceIn(0, totalPages - 1)
-        pagerScroll.smoothScrollTo(currentPage * screenWidth, 0)
-        updateDots()
+        if (show) {
+            controlCenterOverlay.alpha = 0f
+            controlCenterOverlay.visibility = View.VISIBLE
+            controlCenterOverlay.animate().alpha(1f).setDuration(180).start()
+        } else {
+            controlCenterOverlay.animate().alpha(0f).setDuration(140).withEndAction {
+                controlCenterOverlay.visibility = View.GONE
+            }.start()
+        }
     }
 
     private fun updateDots() {
+        val count = pager.childCount
         dotsContainer.removeAllViews()
-        for (i in 0 until totalPages) {
+        for (i in 0 until count) {
             val dot = View(this).apply {
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
@@ -856,18 +833,6 @@ class LauncherActivity : Activity() {
                 }
             }
             dotsContainer.addView(dot)
-        }
-    }
-
-    private fun loadIconAsync(pkg: String, label: String, iconPack: String, iv: ImageView) {
-        iv.tag = pkg
-        bgExecutor.execute {
-            val bmp = AppHelper.loadSquircleIcon(this, pkg, label, iconPack, 112)
-            uiHandler.post {
-                if (iv.tag == pkg && bmp != null) {
-                    iv.setImageBitmap(bmp)
-                }
-            }
         }
     }
 
@@ -913,4 +878,147 @@ class LauncherActivity : Activity() {
             value.toFloat(),
             resources.displayMetrics
         ).toInt()
+
+    /**
+     * Custom 120Hz VSync-locked horizontal pager with iOS cubic-bezier spring deceleration,
+     * VelocityTracker fling detection, and GPU hardware-layer caching during scroll.
+     */
+    private class IosSnapPager(
+        context: Context,
+        private val onPageChanged: (Int) -> Unit
+    ) : ViewGroup(context) {
+
+        private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+        private val minFlingVel = ViewConfiguration.get(context).scaledMinimumFlingVelocity
+        private val scroller = OverScroller(context, PathInterpolator(0.22f, 1f, 0.36f, 1f))
+        private var velocityTracker: VelocityTracker? = null
+        private var lastX = 0f
+        private var downX = 0f
+        private var downY = 0f
+        private var isDragging = false
+        private var activePage = 1
+
+        private val scrollTicker = object : Runnable {
+            override fun run() {
+                if (scroller.computeScrollOffset()) {
+                    scrollTo(scroller.currX, 0)
+                    postOnAnimation(this)
+                } else {
+                    setChildrenLayerType(LAYER_TYPE_NONE)
+                }
+            }
+        }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val w = MeasureSpec.getSize(widthMeasureSpec)
+            val h = MeasureSpec.getSize(heightMeasureSpec)
+            setMeasuredDimension(w, h)
+            val cw = MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY)
+            val ch = MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY)
+            for (i in 0 until childCount) {
+                getChildAt(i).measure(cw, ch)
+            }
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            val w = r - l
+            val h = b - t
+            for (i in 0 until childCount) {
+                getChildAt(i).layout(i * w, 0, (i + 1) * w, h)
+            }
+        }
+
+        override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+            if (childCount <= 1) return false
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    if (!scroller.isFinished) scroller.abortAnimation()
+                    downX = ev.x
+                    downY = ev.y
+                    lastX = ev.x
+                    isDragging = false
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = abs(ev.x - downX)
+                    val dy = abs(ev.y - downY)
+                    if (dx > touchSlop && dx > dy * 1.15f) {
+                        isDragging = true
+                        setChildrenLayerType(LAYER_TYPE_HARDWARE)
+                        parent?.requestDisallowInterceptTouchEvent(true)
+                        return true
+                    }
+                }
+            }
+            return isDragging
+        }
+
+        override fun onTouchEvent(ev: MotionEvent): Boolean {
+            if (childCount <= 1) return false
+            if (velocityTracker == null) velocityTracker = VelocityTracker.obtain()
+            velocityTracker?.addMovement(ev)
+
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    if (!scroller.isFinished) scroller.abortAnimation()
+                    lastX = ev.x
+                    downX = ev.x
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = (lastX - ev.x).toInt()
+                    lastX = ev.x
+                    val maxScroll = (childCount - 1) * width
+                    val target = (scrollX + dx).coerceIn(0, maxScroll)
+                    scrollTo(target, 0)
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    velocityTracker?.computeCurrentVelocity(1000)
+                    val vx = velocityTracker?.xVelocity ?: 0f
+                    velocityTracker?.recycle()
+                    velocityTracker = null
+                    isDragging = false
+
+                    val w = width.coerceAtLeast(1)
+                    val currentOffset = scrollX.toFloat() / w
+                    val targetPage = when {
+                        vx < -minFlingVel * 2 -> (activePage + 1).coerceAtMost(childCount - 1)
+                        vx > minFlingVel * 2 -> (activePage - 1).coerceAtLeast(0)
+                        else -> (currentOffset + 0.5f).toInt().coerceIn(0, childCount - 1)
+                    }
+                    smoothSnapTo(targetPage)
+                }
+            }
+            return true
+        }
+
+        fun smoothSnapTo(page: Int) {
+            if (childCount == 0) return
+            val clamped = page.coerceIn(0, childCount - 1)
+            activePage = clamped
+            onPageChanged(clamped)
+            val targetX = clamped * width
+            val dx = targetX - scrollX
+            if (dx == 0) {
+                setChildrenLayerType(LAYER_TYPE_NONE)
+                return
+            }
+            setChildrenLayerType(LAYER_TYPE_HARDWARE)
+            scroller.abortAnimation()
+            scroller.startScroll(scrollX, 0, dx, 0, 320)
+            postOnAnimation(scrollTicker)
+        }
+
+        fun jumpToPage(page: Int) {
+            if (childCount == 0) return
+            val clamped = page.coerceIn(0, childCount - 1)
+            activePage = clamped
+            post { scrollTo(clamped * width, 0) }
+        }
+
+        private fun setChildrenLayerType(type: Int) {
+            for (i in 0 until childCount) {
+                val child = getChildAt(i)
+                if (child.layerType != type) child.setLayerType(type, null)
+            }
+        }
+    }
 }

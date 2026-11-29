@@ -3,28 +3,21 @@
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/bg_widget_oled"
+    android:background="@drawable/bg_widget_liquid_glass"
     android:orientation="horizontal"
-    android:padding="16dp"
+    android:paddingStart="16dp"
+    android:paddingEnd="14dp"
+    android:paddingTop="12dp"
+    android:paddingBottom="12dp"
     android:gravity="center_vertical">
 
+    <!-- Left: Tall iOS Clock + Battery -->
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="match_parent"
-        android:layout_weight="1"
+        android:layout_weight="1.05"
         android:orientation="vertical"
         android:gravity="center_vertical">
-
-        <TextView
-            android:id="@+id/tv_stack_day"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="ВОСКРЕСЕНЬЕ, 29 НОЯБ."
-            android:textColor="#0A84FF"
-            android:textSize="10sp"
-            android:textStyle="bold"
-            android:maxLines="1"
-            android:ellipsize="end" />
 
         <TextClock
             android:id="@+id/tc_stack_time"
@@ -34,63 +27,29 @@
             android:gravity="center_vertical"
             android:format24Hour="HH:mm"
             android:format12Hour="hh:mm"
-            android:textColor="#F5F5F7"
-            android:textSize="36sp"
-            android:textStyle="bold" />
+            android:fontFamily="sans-serif-condensed-light"
+            android:textColor="#FFFFFFFF"
+            android:textSize="48sp"
+            android:maxLines="1" />
 
         <TextView
             android:id="@+id/tv_stack_note"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Focus • Zero Drain Mode"
-            android:textColor="#B3FFFFFF"
-            android:textSize="12sp"
+            android:text="86% • Focus"
+            android:textColor="#CCFFFFFF"
+            android:textSize="11sp"
             android:maxLines="1"
             android:ellipsize="end" />
     </LinearLayout>
 
-    <LinearLayout
-        android:layout_width="wrap_content"
+    <!-- Right: Crisp Mini Month Calendar Grid (matches reference photo 1) -->
+    <ImageView
+        android:id="@+id/iv_stack_calendar"
+        android:layout_width="0dp"
         android:layout_height="match_parent"
-        android:orientation="vertical"
-        android:gravity="center_vertical"
-        android:paddingStart="14dp"
-        android:paddingEnd="2dp">
-
-        <TextView
-            android:id="@+id/tv_stack_bat_lbl"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Заряд"
-            android:textColor="#99FFFFFF"
-            android:textSize="10sp" />
-
-        <TextView
-            android:id="@+id/tv_stack_bat"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="86%"
-            android:textColor="#F5F5F7"
-            android:textSize="16sp"
-            android:textStyle="bold"
-            android:layout_marginBottom="8dp" />
-
-        <TextView
-            android:id="@+id/tv_stack_ram_lbl"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Память"
-            android:textColor="#99FFFFFF"
-            android:textSize="10sp" />
-
-        <TextView
-            android:id="@+id/tv_stack_ram"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="51%"
-            android:textColor="#F5F5F7"
-            android:textSize="16sp"
-            android:textStyle="bold" />
-    </LinearLayout>
+        android:layout_weight="1.05"
+        android:scaleType="fitCenter"
+        android:contentDescription="@null" />
 
 </LinearLayout>

@@ -8,7 +8,9 @@ import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
+import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
+import android.os.Build
 import android.util.Base64
 import android.util.LruCache
 import org.json.JSONArray
@@ -128,14 +130,34 @@ object AppHelper {
     private fun drawableToSquircleBitmap(drawable: Drawable, size: Int): Bitmap {
         val raw = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val rawCanvas = Canvas(raw)
-        drawable.setBounds(0, 0, size, size)
-        drawable.draw(rawCanvas)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && drawable is AdaptiveIconDrawable) {
+            // Draw AdaptiveIcon background & foreground edge-to-edge without circular ROM mask
+            val padBg = (size * 0.18f).toInt()
+            drawable.background?.let { bg ->
+                bg.setBounds(-padBg, -padBg, size + padBg, size + padBg)
+                bg.draw(rawCanvas)
+            } ?: run {
+                rawCanvas.drawColor(android.graphics.Color.parseColor("#1C1C1E"))
+            }
+            val padFg = (size * 0.14f).toInt()
+            drawable.foreground?.let { fg ->
+                fg.setBounds(-padFg, -padFg, size + padFg, size + padFg)
+                fg.draw(rawCanvas)
+            }
+        } else {
+            // Wrap legacy/round icons inside an iOS white squircle card
+            rawCanvas.drawColor(android.graphics.Color.parseColor("#F2F2F7"))
+            val inset = (size * 0.12f).toInt()
+            drawable.setBounds(inset, inset, size - inset, size - inset)
+            drawable.draw(rawCanvas)
+        }
 
         val output = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(output)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         val rect = RectF(0f, 0f, size.toFloat(), size.toFloat())
-        val radius = size * 0.24f
+        val radius = size * 0.225f
         canvas.drawRoundRect(rect, radius, radius, paint)
         paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
         canvas.drawBitmap(raw, 0f, 0f, paint)

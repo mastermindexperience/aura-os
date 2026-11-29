@@ -3,7 +3,7 @@
 
   const DEFAULT_CONFIG = {
     widgetType: 'clock',
-    theme: 'oled',
+    theme: 'liquid_glass',
     accent: '#0A84FF',
     clockStyle: 'analog',
     use24h: true,
@@ -12,7 +12,7 @@
     islandEnabled: false,
     homeBarEnabled: false,
     updateRepo: 'mastermindexperience/aura-os',
-    dockTheme: 'glass_dark',
+    dockTheme: 'liquid_glass',
     dockApps: [],
     iconPack: 'ios15'
   };

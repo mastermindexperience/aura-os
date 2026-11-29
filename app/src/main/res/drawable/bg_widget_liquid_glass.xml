@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Liquid Glass specular border -->
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="27dp" />
+            <gradient
+                android:angle="135"
+                android:startColor="#80FFFFFF"
+                android:centerColor="#22FFFFFF"
+                android:endColor="#4DFFFFFF" />
+        </shape>
+    </item>
+    <!-- Translucent glass fill -->
+    <item android:left="1dp" android:top="1dp" android:right="1dp" android:bottom="1dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="26dp" />
+            <gradient
+                android:angle="120"
+                android:startColor="#30FFFFFF"
+                android:centerColor="#18181E28"
+                android:endColor="#28FFFFFF" />
+        </shape>
+    </item>
+</layer-list>

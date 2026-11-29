@@ -5,11 +5,14 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
 import android.view.View
 import android.widget.RemoteViews
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.util.Calendar
 import java.util.Locale
 
 object WidgetRenderer {
@@ -21,9 +24,9 @@ object WidgetRenderer {
         "янв.", "февр.", "марта", "апр.", "мая", "июня",
         "июля", "авг.", "сент.", "окт.", "нояб.", "дек."
     )
-    private val MONTHS_FULL = arrayOf(
-        "Январь", "Февраль", "Март", "Апрель", "Май", "Июнь",
-        "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"
+    private val MONTHS_UPPER = arrayOf(
+        "ЯНВАРЬ", "ФЕВРАЛЬ", "МАРТ", "АПРЕЛЬ", "МАЙ", "ИЮНЬ",
+        "ИЮЛЬ", "АВГУСТ", "СЕНТЯБРЬ", "ОКТЯБРЬ", "НОЯБРЬ", "ДЕКАБРЬ"
     )
 
     fun refreshAll(context: Context) {
@@ -73,10 +76,10 @@ object WidgetRenderer {
         rv.setViewVisibility(R.id.ac_clock_analog_dark, if (isLight) View.GONE else View.VISIBLE)
         rv.setViewVisibility(R.id.ac_clock_analog_light, if (isLight) View.VISIBLE else View.GONE)
 
-        val cal = java.util.Calendar.getInstance()
-        val dayName = DAYS_RU[cal.get(java.util.Calendar.DAY_OF_WEEK) - 1]
-        val dayNum = cal.get(java.util.Calendar.DAY_OF_MONTH)
-        val monthShort = MONTHS_SHORT[cal.get(java.util.Calendar.MONTH)]
+        val cal = Calendar.getInstance()
+        val dayName = DAYS_RU[cal.get(Calendar.DAY_OF_WEEK) - 1]
+        val dayNum = cal.get(Calendar.DAY_OF_MONTH)
+        val monthShort = MONTHS_SHORT[cal.get(Calendar.MONTH)]
 
         rv.setTextViewText(R.id.tv_clock_day, dayName)
         rv.setTextColor(R.id.tv_clock_day, accentColor)
@@ -103,7 +106,7 @@ object WidgetRenderer {
 
         val primaryColor = primaryTextColor(cfg.theme)
         val mutedColor = mutedTextColor(cfg.theme)
-        val accentColor = parseColorSafe(cfg.accent, "#0A84FF")
+        val accentColor = parseColorSafe(cfg.accent, "#30D158")
 
         rv.setTextColor(R.id.tv_bat_tag, accentColor)
         rv.setTextViewText(R.id.tv_bat_state, if (tel.isCharging) "⚡ Заряд" else "●")
@@ -127,10 +130,10 @@ object WidgetRenderer {
         val primaryColor = primaryTextColor(cfg.theme)
         val mutedColor = mutedTextColor(cfg.theme)
 
-        val cal = java.util.Calendar.getInstance()
-        val dayName = DAYS_RU[cal.get(java.util.Calendar.DAY_OF_WEEK) - 1]
-        val dayNum = cal.get(java.util.Calendar.DAY_OF_MONTH)
-        val monthShort = MONTHS_SHORT[cal.get(java.util.Calendar.MONTH)].uppercase(Locale.getDefault())
+        val cal = Calendar.getInstance()
+        val dayName = DAYS_RU[cal.get(Calendar.DAY_OF_WEEK) - 1]
+        val dayNum = cal.get(Calendar.DAY_OF_MONTH)
+        val monthShort = MONTHS_SHORT[cal.get(Calendar.MONTH)].uppercase(Locale.getDefault())
 
         rv.setTextViewText(R.id.tv_cal_weekday, dayName)
         rv.setTextColor(R.id.tv_cal_weekday, Color.parseColor("#FF3B30"))
@@ -151,42 +154,98 @@ object WidgetRenderer {
 
         val primaryColor = primaryTextColor(cfg.theme)
         val mutedColor = mutedTextColor(cfg.theme)
-        val accentColor = parseColorSafe(cfg.accent, "#0A84FF")
 
-        val cal = java.util.Calendar.getInstance()
-        val dayName = DAYS_RU[cal.get(java.util.Calendar.DAY_OF_WEEK) - 1]
-        val dayNum = cal.get(java.util.Calendar.DAY_OF_MONTH)
-        val monthShort = MONTHS_SHORT[cal.get(java.util.Calendar.MONTH)].uppercase(Locale.getDefault())
-
-        rv.setTextViewText(R.id.tv_stack_day, "$dayName, $dayNum $monthShort")
-        rv.setTextColor(R.id.tv_stack_day, accentColor)
         rv.setTextColor(R.id.tc_stack_time, primaryColor)
         val format = if (cfg.use24h) "HH:mm" else "hh:mm"
         rv.setCharSequence(R.id.tc_stack_time, "setFormat24Hour", format)
         rv.setCharSequence(R.id.tc_stack_time, "setFormat12Hour", format)
 
-        rv.setTextViewText(R.id.tv_stack_note, cfg.note.ifBlank { "Focus • Zero Drain" })
+        val sub = if (cfg.note.isNotBlank()) "${tel.batteryPct}% • ${cfg.note}" else "${tel.batteryPct}% • RAM ${tel.ramPct}%"
+        rv.setTextViewText(R.id.tv_stack_note, sub)
         rv.setTextColor(R.id.tv_stack_note, mutedColor)
 
-        rv.setTextColor(R.id.tv_stack_bat_lbl, mutedColor)
-        rv.setTextViewText(R.id.tv_stack_bat, "${tel.batteryPct}%")
-        rv.setTextColor(R.id.tv_stack_bat, primaryColor)
-
-        rv.setTextColor(R.id.tv_stack_ram_lbl, mutedColor)
-        rv.setTextViewText(R.id.tv_stack_ram, "${tel.ramPct}%")
-        rv.setTextColor(R.id.tv_stack_ram, primaryColor)
-
+        rv.setImageViewBitmap(R.id.iv_stack_calendar, renderMiniCalendarBitmap(cfg.theme == "light"))
         rv.setOnClickPendingIntent(R.id.widget_root, openAppIntent(context))
         return rv
+    }
+
+    fun renderMiniCalendarBitmap(isLight: Boolean): Bitmap {
+        val w = 340
+        val h = 230
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+
+        val cal = Calendar.getInstance()
+        val today = cal.get(Calendar.DAY_OF_MONTH)
+        val monthTitle = MONTHS_UPPER[cal.get(Calendar.MONTH)]
+        val daysInMonth = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
+
+        val firstDay = (cal.clone() as Calendar).apply { set(Calendar.DAY_OF_MONTH, 1) }
+        // Monday-first offset (0..6)
+        val dow = firstDay.get(Calendar.DAY_OF_WEEK)
+        val startOffset = if (dow == Calendar.SUNDAY) 6 else dow - Calendar.MONDAY
+
+        val primary = if (isLight) Color.parseColor("#111113") else Color.WHITE
+        val muted = if (isLight) Color.parseColor("#8E8E93") else Color.parseColor("#A6FFFFFF")
+        val invText = if (isLight) Color.WHITE else Color.parseColor("#111113")
+
+        val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = primary
+            textSize = 21f
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        c.drawText(monthTitle, 8f, 24f, titlePaint)
+
+        val hdrPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = muted
+            textSize = 17f
+            typeface = Typeface.DEFAULT_BOLD
+            textAlign = Paint.Align.CENTER
+        }
+        val numPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = primary
+            textSize = 19f
+            typeface = Typeface.DEFAULT_BOLD
+            textAlign = Paint.Align.CENTER
+        }
+        val circlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = primary
+        }
+
+        val colW = w / 7f
+        val headers = arrayOf("П", "В", "С", "Ч", "П", "С", "В")
+        for (col in 0 until 7) {
+            c.drawText(headers[col], col * colW + colW / 2f, 54f, hdrPaint)
+        }
+
+        val rowStartY = 84f
+        val rowStepY = 30f
+        for (d in 1..daysInMonth) {
+            val idx = startOffset + (d - 1)
+            val row = idx / 7
+            val col = idx % 7
+            val cx = col * colW + colW / 2f
+            val cy = rowStartY + row * rowStepY
+
+            if (d == today) {
+                c.drawCircle(cx, cy - 6f, 13f, circlePaint)
+                numPaint.color = invText
+            } else {
+                numPaint.color = primary
+            }
+            c.drawText(d.toString(), cx, cy, numPaint)
+        }
+        return bmp
     }
 
     fun buildDockViews(context: Context, cfg: WidgetConfig): RemoteViews {
         val rv = RemoteViews(context.packageName, R.layout.widget_dock_4x1)
         val bgRes = when (cfg.dockTheme) {
             "glass_light" -> R.drawable.bg_dock_ios_light
+            "glass_dark" -> R.drawable.bg_dock_ios_dark
             "oled" -> R.drawable.bg_widget_oled
             "sunset" -> R.drawable.bg_widget_sunset
-            else -> R.drawable.bg_dock_ios_dark
+            else -> R.drawable.bg_dock_liquid_glass
         }
         rv.setInt(R.id.widget_root, "setBackgroundResource", bgRes)
 
@@ -232,6 +291,7 @@ object WidgetRenderer {
 
     private fun applySurface(rv: RemoteViews, theme: String) {
         val bgRes = when (theme) {
+            "liquid_glass" -> R.drawable.bg_widget_liquid_glass
             "dark" -> R.drawable.bg_widget_dark
             "light" -> R.drawable.bg_widget_light
             "sunset" -> R.drawable.bg_widget_sunset
@@ -241,10 +301,10 @@ object WidgetRenderer {
     }
 
     private fun primaryTextColor(theme: String): Int =
-        if (theme == "light") Color.parseColor("#111113") else Color.parseColor("#F5F5F7")
+        if (theme == "light") Color.parseColor("#111113") else Color.parseColor("#FFFFFFFF")
 
     private fun mutedTextColor(theme: String): Int =
-        if (theme == "light") Color.parseColor("#636366") else Color.parseColor("#B3FFFFFF")
+        if (theme == "light") Color.parseColor("#636366") else Color.parseColor("#CCFFFFFF")
 
     private fun parseColorSafe(hex: String, fallback: String): Int {
         return try {

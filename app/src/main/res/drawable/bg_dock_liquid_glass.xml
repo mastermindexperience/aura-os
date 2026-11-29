@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Outer specular glass rim -->
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="30dp" />
+            <gradient
+                android:angle="135"
+                android:startColor="#8CFFFFFF"
+                android:centerColor="#26FFFFFF"
+                android:endColor="#59FFFFFF" />
+        </shape>
+    </item>
+    <!-- Inner transparent Liquid Glass body -->
+    <item android:left="1.2dp" android:top="1.2dp" android:right="1.2dp" android:bottom="1.2dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="29dp" />
+            <gradient
+                android:angle="90"
+                android:startColor="#24FFFFFF"
+                android:centerColor="#1AFFFFFF"
+                android:endColor="#38FFFFFF" />
+        </shape>
+    </item>
+</layer-list>
