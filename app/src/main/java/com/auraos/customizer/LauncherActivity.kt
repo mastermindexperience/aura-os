@@ -353,7 +353,8 @@ class LauncherActivity : Activity() {
                 }
                 setOnClickListener { launchPackage(app.pkg) }
                 setOnLongClickListener {
-                    startActivity(Intent(this@LauncherActivity, MainActivity::class.java))
+                    it.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                    showAppContextMenu(app.pkg, app.label)
                     true
                 }
             }
@@ -399,7 +400,8 @@ class LauncherActivity : Activity() {
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
                 setOnClickListener { launchPackage(pkg) }
                 setOnLongClickListener {
-                    startActivity(Intent(this@LauncherActivity, MainActivity::class.java))
+                    it.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                    showAppContextMenu(pkg, info?.label ?: pkg)
                     true
                 }
             }
@@ -834,6 +836,53 @@ class LauncherActivity : Activity() {
             }
             dotsContainer.addView(dot)
         }
+    }
+
+    private fun showAppContextMenu(pkg: String, label: String) {
+        val cfg = WidgetPrefs.load(this)
+        val inDock = cfg.dockApps.contains(pkg)
+        val actions = arrayOf(
+            if (inDock) "Убрать из Дока" else "Закрепить в Доке",
+            "О приложении",
+            "Удалить приложение",
+            "Открыть Студию AuraOS"
+        )
+        android.app.AlertDialog.Builder(this)
+            .setTitle(label)
+            .setItems(actions) { _, which ->
+                when (which) {
+                    0 -> {
+                        val updated = cfg.dockApps.toMutableList()
+                        if (inDock) {
+                            updated.remove(pkg)
+                        } else {
+                            if (updated.size >= 4) updated.removeAt(updated.lastIndex)
+                            updated.add(pkg)
+                        }
+                        val nextCfg = cfg.copy(dockApps = updated)
+                        WidgetPrefs.save(this, nextCfg.toJson())
+                        WidgetRenderer.refreshAll(this)
+                        reloadDesktop(force = true)
+                    }
+                    1 -> {
+                        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                            data = Uri.parse("package:$pkg")
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        startActivity(intent)
+                    }
+                    2 -> {
+                        @Suppress("DEPRECATION")
+                        val intent = Intent(Intent.ACTION_DELETE).apply {
+                            data = Uri.parse("package:$pkg")
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        startActivity(intent)
+                    }
+                    3 -> startActivity(Intent(this, MainActivity::class.java))
+                }
+            }
+            .show()
     }
 
     private fun launchPackage(pkg: String) {
