@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>AuraOS — iOS Studio &amp; Widgets</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="top-bar">
+      <div class="brand-block">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <div>
+          <h1 class="app-title">AuraOS</h1>
+          <p class="app-subtitle" id="device-subtitle">Infinix Note 30 Pro • Infinity X</p>
+        </div>
+      </div>
+      <div class="status-pills">
+        <span class="pill" id="root-pill" title="Статус Root-доступа">Root: проверка…</span>
+        <button type="button" class="icon-btn" id="theme-toggle-btn" aria-label="Переключить тему интерфейса" title="Светлая / Тёмная тема">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <!-- TAB 1: WIDGETS STUDIO -->
+      <section role="tabpanel" id="panel-widgets" aria-labelledby="tab-widgets" class="tab-panel" tabindex="0">
+        <div class="preview-stage" id="preview-stage">
+          <div class="wallpaper-glow" aria-hidden="true"></div>
+          <div class="stage-meta">
+            <span class="stage-badge" id="preview-size-badge">2×2 • Квадратный</span>
+            <button type="button" class="chip-btn" id="btn-presets" command="show-modal" commandfor="presets-dialog">Пресеты</button>
+          </div>
+
+          <div class="widget-canvas-wrap">
+            <!-- Live interactive widget preview -->
+            <div class="ios-widget" id="live-widget" data-type="clock" data-theme="oled" data-size="2x2">
+              <!-- Clock 2x2 -->
+              <div class="w-view w-clock" id="w-view-clock">
+                <div class="w-clock-digital" id="w-clock-digital">
+                  <div class="w-top-row">
+                    <span class="w-tag" id="w-clock-tag">ЧЕТВЕРГ</span>
+                    <span class="w-bat-mini" id="w-clock-bat">86%</span>
+                  </div>
+                  <div class="w-time tabular" id="w-clock-time">19:00</div>
+                  <div class="w-date-sub" id="w-clock-date">29 нояб. • Note 30 Pro</div>
+                </div>
+                <div class="w-clock-analog" id="w-clock-analog" hidden>
+                  <div class="analog-face">
+                    <div class="analog-ring"></div>
+                    <div class="hand hour-hand" id="hand-hour"></div>
+                    <div class="hand min-hand" id="hand-min"></div>
+                    <div class="hand sec-hand" id="hand-sec"></div>
+                    <div class="center-pin"></div>
+                  </div>
+                  <span class="analog-label tabular" id="w-analog-label">19:00</span>
+                </div>
+              </div>
+
+              <!-- Battery 2x2 -->
+              <div class="w-view w-battery" id="w-view-battery" hidden>
+                <div class="w-top-row">
+                  <span class="w-tag">БАТАРЕЯ</span>
+                  <span class="w-bolt" id="w-bat-state">⚡</span>
+                </div>
+                <div class="bat-ring-wrap">
+                  <svg class="bat-ring" viewBox="0 0 80 80" aria-hidden="true">
+                    <circle class="bat-ring-bg" cx="40" cy="40" r="32"></circle>
+                    <circle class="bat-ring-fg" id="bat-ring-fg" cx="40" cy="40" r="32"></circle>
+                  </svg>
+                  <span class="bat-percent tabular" id="w-bat-pct">86%</span>
+                </div>
+                <div class="w-date-sub tabular" id="w-bat-meta">33.4°C • RAM 4.1/8 GB</div>
+              </div>
+
+              <!-- Calendar 2x2 (iOS Style) -->
+              <div class="w-view w-calendar" id="w-view-calendar" hidden>
+                <div class="cal-head">
+                  <span class="cal-weekday" id="w-cal-weekday">ВОСКРЕСЕНЬЕ</span>
+                  <span class="cal-month-mini" id="w-cal-month">НОЯБ.</span>
+                </div>
+                <div class="cal-day tabular" id="w-cal-day">29</div>
+                <div class="cal-event-pill">
+                  <span class="cal-event-bar" aria-hidden="true"></span>
+                  <span class="cal-note" id="w-cal-note">Событий больше нет</span>
+                </div>
+              </div>
+
+              <!-- Smart Stack 4x2 -->
+              <div class="w-view w-stack" id="w-view-stack" hidden>
+                <div class="stack-left">
+                  <span class="w-tag" id="w-stack-day">ВОСКРЕСЕНЬЕ, 29 НОЯБ.</span>
+                  <div class="stack-time tabular" id="w-stack-time">19:00</div>
+                  <div class="stack-note" id="w-stack-note">Focus • Zero Drain Mode</div>
+                </div>
+                <div class="stack-right">
+                  <div class="stack-stat">
+                    <span class="stat-label">Заряд</span>
+                    <strong class="stat-val tabular" id="w-stack-bat">86%</strong>
+                  </div>
+                  <div class="stack-stat">
+                    <span class="stat-label">Память</span>
+                    <strong class="stat-val tabular" id="w-stack-ram">48%</strong>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="stage-actions">
+            <button type="button" class="btn-primary" id="btn-save-apply">Сохранить и обновить</button>
+            <button type="button" class="btn-secondary" id="btn-pin-widget">На рабочий стол</button>
+          </div>
+        </div>
+
+        <!-- Widget Type Selector -->
+        <div class="card">
+          <h2 class="card-title">Тип виджета</h2>
+          <div class="seg-grid" id="widget-type-group" role="group" aria-label="Тип виджета">
+            <button type="button" class="seg-btn is-active" data-widget="clock">Часы 2×2</button>
+            <button type="button" class="seg-btn" data-widget="battery">Батарея 2×2</button>
+            <button type="button" class="seg-btn" data-widget="calendar">Календарь 2×2</button>
+            <button type="button" class="seg-btn" data-widget="stack">Стек 4×2</button>
+          </div>
+        </div>
+
+        <!-- Appearance Controls -->
+        <div class="card">
+          <h2 class="card-title">Стиль и экономия AMOLED</h2>
+
+          <div class="control-row">
+            <span class="control-label">Поверхность</span>
+            <div class="pill-row" id="theme-group">
+              <button type="button" class="pill-opt is-active" data-theme="oled">OLED Чёрный</button>
+              <button type="button" class="pill-opt" data-theme="dark">Тёмное стекло</button>
+              <button type="button" class="pill-opt" data-theme="light">Светлый iOS</button>
+              <button type="button" class="pill-opt" data-theme="sunset">Градиент</button>
+            </div>
+          </div>
+
+          <div class="control-row">
+            <span class="control-label">Акцентный цвет</span>
+            <div class="swatch-row" id="accent-group" role="group" aria-label="Акцентный цвет">
+              <button type="button" class="swatch is-active" data-color="#0A84FF" aria-label="Синий iOS" style="--sw: #0A84FF"></button>
+              <button type="button" class="swatch" data-color="#FF9F0A" aria-label="Янтарный" style="--sw: #FF9F0A"></button>
+              <button type="button" class="swatch" data-color="#30D158" aria-label="Зелёный" style="--sw: #30D158"></button>
+              <button type="button" class="swatch" data-color="#FF375F" aria-label="Коралловый" style="--sw: #FF375F"></button>
+              <button type="button" class="swatch" data-color="#BF5AF2" aria-label="Фиолетовый" style="--sw: #BF5AF2"></button>
+              <button type="button" class="swatch" data-color="#FFFFFF" aria-label="Белый" style="--sw: #FFFFFF"></button>
+            </div>
+          </div>
+
+          <div class="control-row" id="clock-style-row">
+            <span class="control-label">Вид часов</span>
+            <div class="pill-row" id="clock-style-group">
+              <button type="button" class="pill-opt is-active" data-cstyle="digital">Цифровые</button>
+              <button type="button" class="pill-opt" data-cstyle="analog">Аналоговые</button>
+            </div>
+          </div>
+
+          <label class="switch-row" for="opt-24h">
+            <span>24-часовой формат</span>
+            <input type="checkbox" id="opt-24h" checked>
+          </label>
+
+          <label class="switch-row" for="opt-show-bat">
+            <span>Показывать заряд на часах</span>
+            <input type="checkbox" id="opt-show-bat" checked>
+          </label>
+
+          <div class="control-row">
+            <label class="control-label" for="opt-note">Подпись / заметка на виджете</label>
+            <input type="text" id="opt-note" class="text-input" maxlength="36" placeholder="Например: Focus • Note 30 Pro" value="Focus • Zero Drain Mode">
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: iOS SYSTEM TWEAKS (ROOT / INFINITY X) -->
+      <section role="tabpanel" id="panel-tweaks" aria-labelledby="tab-tweaks" class="tab-panel" hidden>
+        <div class="card">
+          <div class="card-header-row">
+            <h2 class="card-title">Островок Gemini и Нижний бар</h2>
+            <button type="button" class="chip-btn" id="btn-overlay-perm">Поверх окон</button>
+          </div>
+          <p class="muted-text">Лёгкий нативный оверлей (выключается при блокировке экрана — 0% траты в кармане).</p>
+
+          <label class="switch-row" for="opt-island">
+            <div>
+              <strong>Островок с Gemini (вместо Siri)</strong>
+              <p class="muted-text">Капсула вокруг камеры: тап раскрывает быстрый запуск Gemini, голос и фонарь.</p>
+            </div>
+            <input type="checkbox" id="opt-island">
+          </label>
+
+          <label class="switch-row" for="opt-homebar">
+            <div>
+              <strong>Нижний бар как у iPhone</strong>
+              <p class="muted-text">Широкая белая полоска Home Indicator внизу (не мешает свайпам).</p>
+            </div>
+            <input type="checkbox" id="opt-homebar">
+          </label>
+
+          <div class="tweak-item">
+            <div class="tweak-info">
+              <h3>Убрать штатную полоску Android</h3>
+              <p class="muted-text">Через Root прячет родной узкий индикатор, чтобы остался только бар iOS.</p>
+            </div>
+            <div class="btn-pair">
+              <button type="button" class="btn-small" data-tweak="hide_sys_pill">Скрыть</button>
+              <button type="button" class="btn-small btn-ghost" data-tweak="ios_gestural_bar">Широкий ROM</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title">Твики iOS для Project Infinity X</h2>
+          <div class="tweak-item">
+            <div class="tweak-info">
+              <h3>Плавные анимации (стиль iOS)</h3>
+              <p class="muted-text">Устанавливает масштаб анимаций 1.15× для мягкого «пружинистого» ощущения на 120 Гц.</p>
+            </div>
+            <button type="button" class="btn-small" data-tweak="ios_anim">Применить</button>
+          </div>
+
+          <div class="tweak-item">
+            <div class="tweak-info">
+              <h3>Быстрые анимации (0.75×)</h3>
+              <p class="muted-text">Ускоряет отклик окон и переходов без нагрузки на CPU.</p>
+            </div>
+            <button type="button" class="btn-small" data-tweak="fast_anim">Применить</button>
+          </div>
+
+          <div class="tweak-item">
+            <div class="tweak-info">
+              <h3>Чистый статус-бар (как на iPhone)</h3>
+              <p class="muted-text">Скрывает лишние иконки (будильник, VoLTE, наушники, NFC) через <code>icon_blacklist</code>.</p>
+            </div>
+            <button type="button" class="btn-small" data-tweak="clean_statusbar">Включить</button>
+          </div>
+
+          <div class="tweak-item">
+            <div class="tweak-info">
+              <h3>120 Гц AMOLED (Helio G99)</h3>
+              <p class="muted-text">Фиксирует пиковую частоту 120 Гц или возвращает адаптивный режим для экономии батареи.</p>
+            </div>
+            <div class="btn-pair">
+              <button type="button" class="btn-small" data-tweak="hz_120">120 Гц</button>
+              <button type="button" class="btn-small btn-ghost" data-tweak="hz_auto">Авто</button>
+            </div>
+          </div>
+
+          <div class="tweak-item">
+            <div class="tweak-info">
+              <h3>Сброс всех системных твиков</h3>
+              <p class="muted-text">Возвращает стандартные анимации 1.0× и все иконки статус-бара.</p>
+            </div>
+            <button type="button" class="btn-small btn-danger" data-tweak="reset_all">Сбросить</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title">Рекомендации для Infinity X</h2>
+          <ul class="clean-list">
+            <li>В <strong>Infinity Suite → Statusbar</strong> включи <em>Battery Style: iOS / Landscape</em> и <em>Clock Position: Left</em> — это даст настоящий верхний бар iPhone без лишних модулей.</li>
+            <li>В <strong>Launcher / Жесты</strong> включи жест «Свайп вниз по рабочему столу» для поиска и поставь сетку 4×6 или 4×7.</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- TAB 3: BATTERY & RAM MONITOR -->
+      <section role="tabpanel" id="panel-battery" aria-labelledby="tab-battery" class="tab-panel" hidden>
+        <div class="card">
+          <div class="card-header-row">
+            <h2 class="card-title">Телеметрия устройства</h2>
+            <button type="button" class="chip-btn" id="btn-refresh-stats">Обновить</button>
+          </div>
+
+          <div class="stats-grid">
+            <div class="stat-box">
+              <span class="stat-box-label">Батарея</span>
+              <strong class="stat-box-val tabular" id="stat-bat-level">86%</strong>
+              <span class="stat-box-sub" id="stat-bat-temp">33.4°C • Норма</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-box-label">Оперативная память</span>
+              <strong class="stat-box-val tabular" id="stat-ram">4.1 / 8.0 GB</strong>
+              <span class="stat-box-sub" id="stat-ram-pct">Занято 51%</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-box-label">Фоновые сервисы AuraOS</span>
+              <strong class="stat-box-val tabular">0</strong>
+              <span class="stat-box-sub">Zero-Wakelock архитектура</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-box-label">Активных виджетов</span>
+              <strong class="stat-box-val tabular" id="stat-widgets-count">0</strong>
+              <span class="stat-box-sub">Нативный RemoteViews</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title">Почему виджеты почти не тратят заряд</h2>
+          <ul class="clean-list">
+            <li><strong>Нативный <code>TextClock</code>:</strong> время обновляется силами самого лаунчера без пробуждения приложения каждую минуту.</li>
+            <li><strong>Без фонового WebView:</strong> HTML/CSS/JS редактор выгружается из памяти сразу при сворачивании приложения.</li>
+            <li><strong>OLED-режим:</strong> чистый чёрный фон <code>#000000</code> полностью гасит пиксели на AMOLED-экране Infinix Note 30 Pro.</li>
+            <li><strong>Событийная батарея:</strong> процент заряда обновляется только при включении экрана или подключении кабеля.</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- TAB 4: MAGISK / KSU MODULE & OTA UPDATES -->
+      <section role="tabpanel" id="panel-module" aria-labelledby="tab-module" class="tab-panel" hidden>
+        <div class="card">
+          <div class="card-header-row">
+            <h2 class="card-title">Обновление (GitHub Releases)</h2>
+            <span class="pill" id="app-ver-pill">v1.1.0</span>
+          </div>
+          <p class="muted-text">Без фоновой слежки — проверка запускается только по кнопке. При наличии Root обновление ставится в один клик поверх старой версии.</p>
+
+          <div class="control-row">
+            <label class="control-label" for="opt-update-repo">Твой GitHub-репозиторий (username/repo)</label>
+            <input type="text" id="opt-update-repo" class="text-input" placeholder="mastermindexperience/aura-os" value="mastermindexperience/aura-os">
+          </div>
+
+          <div class="stage-actions">
+            <button type="button" class="btn-primary" id="btn-check-update">Проверить</button>
+            <button type="button" class="btn-small" id="btn-install-update" hidden>Установить</button>
+          </div>
+          <p class="feedback-line" id="update-feedback" role="status" aria-live="polite"></p>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title">Модуль AuraOS iOS-Bridge (Magisk / KernelSU)</h2>
+          <p class="muted-text">Лёгкий root-модуль без фоновых демонов (только <code>system.prop</code> при загрузке + опциональные параметры сглаживания).</p>
+          <ul class="clean-list">
+            <li>Безопасные свойства плавности прокрутки (<code>ro.min.fling_velocity</code> / <code>persist.sys.scrollingcache</code>).</li>
+            <li>Оптимизация рендеринга 120 Гц и снижение фонового шума системных логов.</li>
+            <li>Полностью совместим с <strong>Project Infinity X</strong>, Magisk, KernelSU и APatch.</li>
+          </ul>
+          <div class="stage-actions">
+            <button type="button" class="btn-primary" id="btn-export-module">Сохранить ZIP в Download</button>
+          </div>
+          <p class="feedback-line" id="module-feedback" role="status" aria-live="polite"></p>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Tab Navigation (iOS Dock style) -->
+    <nav class="bottom-nav" aria-label="Разделы приложения">
+      <div class="tablist" role="tablist" aria-label="Вкладки студии">
+        <button type="button" role="tab" id="tab-widgets" aria-selected="true" data-tab="panel-widgets">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg>
+          <span>Виджеты</span>
+        </button>
+        <button type="button" role="tab" id="tab-tweaks" aria-selected="false" data-tab="panel-tweaks">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg>
+          <span>iOS Твики</span>
+        </button>
+        <button type="button" role="tab" id="tab-battery" aria-selected="false" data-tab="panel-battery">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="18" height="10" rx="2"/><path d="M22 11v2"/><path d="M6 11v2m4-2v2"/></svg>
+          <span>Батарея</span>
+        </button>
+        <button type="button" role="tab" id="tab-module" aria-selected="false" data-tab="panel-module">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2 3 7l9 5 9-5-9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/></svg>
+          <span>Модуль</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+
+  <!-- Native Modal Dialog for Presets -->
+  <dialog id="presets-dialog" aria-labelledby="presets-title" closedby="any">
+    <div class="dialog-head">
+      <h1 id="presets-title">Готовые пресеты iOS</h1>
+      <form method="dialog">
+        <button type="submit" class="chip-btn" value="close" aria-label="Закрыть">✕</button>
+      </form>
+    </div>
+    <div class="preset-list">
+      <button type="button" class="preset-item" data-preset="amoled-minimal">
+        <strong>AMOLED Minimal</strong>
+        <span>Чистый чёрный фон (#000) + синий акцент — минимум расхода батареи</span>
+      </button>
+      <button type="button" class="preset-item" data-preset="cupertino-light">
+        <strong>Cupertino Light</strong>
+        <span>Светлая карточка iOS + коралловый акцент для календаря и часов</span>
+      </button>
+      <button type="button" class="preset-item" data-preset="swiss-analog">
+        <strong>Swiss Analog Dark</strong>
+        <span>Тёмное стекло + аналоговые часы со стрелками</span>
+      </button>
+      <button type="button" class="preset-item" data-preset="sunset-stack">
+        <strong>Sunset Smart Stack</strong>
+        <span>Широкий виджет 4×2 с градиентом, заметкой и телеметрией</span>
+      </button>
+    </div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

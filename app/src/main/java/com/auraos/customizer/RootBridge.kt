@@ -1,0 +1,85 @@
+package com.auraos.customizer
+
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+object RootBridge {
+
+    fun hasRoot(): Boolean {
+        return try {
+            val proc = ProcessBuilder("su", "-c", "id").start()
+            val finished = proc.waitFor(2500, TimeUnit.MILLISECONDS)
+            if (!finished) {
+                proc.destroyForcibly()
+                return false
+            }
+            val out = proc.inputStream.bufferedReader().readText()
+            proc.exitValue() == 0 && out.contains("uid=0")
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun applyTweak(tweakId: String): String {
+        val cmd = when (tweakId) {
+            "ios_anim" ->
+                "settings put global window_animation_scale 1.15 && settings put global transition_animation_scale 1.15 && settings put global animator_duration_scale 1.0"
+            "fast_anim" ->
+                "settings put global window_animation_scale 0.75 && settings put global transition_animation_scale 0.75 && settings put global animator_duration_scale 0.75"
+            "clean_statusbar" ->
+                "settings put secure icon_blacklist alarm_clock,headset,nfc,volte,vowifi"
+            "ios_gestural_bar" ->
+                "settings put system gesture_navbar_length_mode 2 2>/dev/null; settings put system navigation_bar_hint 0 2>/dev/null; cmd overlay enable com.android.internal.systemui.navbar.gestural_wide_back 2>/dev/null || cmd overlay enable com.android.internal.systemui.navbar.gestural 2>/dev/null || true"
+            "hide_sys_pill" ->
+                "settings put system navigation_bar_hint 0 2>/dev/null; settings put secure gesture_navbar_length_mode 0 2>/dev/null; settings put system gesture_navbar_length_mode 0 2>/dev/null; true"
+            "hz_120" ->
+                "settings put system peak_refresh_rate 120.0 && settings put system min_refresh_rate 120.0"
+            "hz_auto" ->
+                "settings put system peak_refresh_rate 120.0 && settings put system min_refresh_rate 60.0"
+            "reset_all" ->
+                "settings put global window_animation_scale 1.0 && settings put global transition_animation_scale 1.0 && settings put global animator_duration_scale 1.0 && settings delete secure icon_blacklist && settings put system navigation_bar_hint 1 2>/dev/null; settings put system gesture_navbar_length_mode 1 2>/dev/null; true"
+            else -> return resultJson(false, "Неизвестный твик: $tweakId")
+        }
+
+        if (!hasRoot()) {
+            return resultJson(false, "Нужен Root-доступ (выдай права в Magisk / KernelSU)")
+        }
+
+        return try {
+            val proc = ProcessBuilder("su", "-c", cmd)
+                .redirectErrorStream(true)
+                .start()
+            val done = proc.waitFor(3500, TimeUnit.MILLISECONDS)
+            if (!done) {
+                proc.destroyForcibly()
+                return resultJson(false, "Таймаут команды su")
+            }
+            if (proc.exitValue() == 0) {
+                val msg = when (tweakId) {
+                    "ios_anim" -> "Плавные анимации (1.15×) применены"
+                    "fast_anim" -> "Быстрые анимации (0.75×) применены"
+                    "clean_statusbar" -> "Статус-бар очищен в стиле iOS"
+                    "ios_gestural_bar" -> "Широкий режим жестов применён (при поддержке ROM)"
+                    "hide_sys_pill" -> "Скрытие штатной полоски отправлено — включи iOS Home Bar ниже"
+                    "hz_120" -> "Зафиксировано 120 Гц"
+                    "hz_auto" -> "Включена адаптивная частота 60–120 Гц"
+                    "reset_all" -> "Системные твики сброшены"
+                    else -> "Готово"
+                }
+                resultJson(true, msg)
+            } else {
+                val err = proc.inputStream.bufferedReader().readText().trim()
+                resultJson(false, if (err.isNotEmpty()) err else "Ошибка выполнения команды")
+            }
+        } catch (e: Exception) {
+            resultJson(false, "Ошибка su: ${e.message}")
+        }
+    }
+
+    private fun resultJson(ok: Boolean, message: String): String {
+        return JSONObject().apply {
+            put("ok", ok)
+            put("message", message)
+        }.toString()
+    }
+}

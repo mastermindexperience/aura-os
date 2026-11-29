@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_widget_oled"
+    android:orientation="vertical"
+    android:padding="12dp"
+    android:gravity="center">
+
+    <!-- Digital iOS Clock -->
+    <LinearLayout
+        android:id="@+id/clock_digital_wrap"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:padding="2dp"
+        android:gravity="center_vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:id="@+id/tv_clock_day"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="ВОСКРЕСЕНЬЕ"
+                android:textColor="#0A84FF"
+                android:textSize="10sp"
+                android:textStyle="bold"
+                android:maxLines="1"
+                android:ellipsize="end" />
+
+            <TextView
+                android:id="@+id/tv_clock_bat"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="86%"
+                android:textColor="#B3FFFFFF"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <TextClock
+            android:id="@+id/tc_clock_time"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:gravity="center_vertical"
+            android:format24Hour="HH:mm"
+            android:format12Hour="hh:mm"
+            android:textColor="#F5F5F7"
+            android:textSize="36sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tv_clock_sub"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="29 нояб. • AuraOS"
+            android:textColor="#B3FFFFFF"
+            android:textSize="11sp"
+            android:maxLines="1"
+            android:ellipsize="end" />
+    </LinearLayout>
+
+    <!-- Analog iPhone Clock (moving second hand on Android 12+) -->
+    <LinearLayout
+        android:id="@+id/clock_analog_wrap"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:gravity="center"
+        android:visibility="gone">
+
+        <AnalogClock
+            android:id="@+id/ac_clock_analog_dark"
+            android:layout_width="112dp"
+            android:layout_height="112dp"
+            android:dial="@drawable/ios_clock_dial_dark"
+            android:hand_hour="@drawable/ios_clock_hand_hour_dark"
+            android:hand_minute="@drawable/ios_clock_hand_min_dark"
+            android:hand_second="@drawable/ios_clock_hand_sec" />
+
+        <AnalogClock
+            android:id="@+id/ac_clock_analog_light"
+            android:layout_width="112dp"
+            android:layout_height="112dp"
+            android:visibility="gone"
+            android:dial="@drawable/ios_clock_dial_light"
+            android:hand_hour="@drawable/ios_clock_hand_hour_light"
+            android:hand_minute="@drawable/ios_clock_hand_min_light"
+            android:hand_second="@drawable/ios_clock_hand_sec" />
+    </LinearLayout>
+
+</LinearLayout>

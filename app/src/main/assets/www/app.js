@@ -1,0 +1,486 @@
+(() => {
+  'use strict';
+
+  const DEFAULT_CONFIG = {
+    widgetType: 'clock',
+    theme: 'oled',
+    accent: '#0A84FF',
+    clockStyle: 'digital',
+    use24h: true,
+    showBattery: true,
+    note: 'Focus • Zero Drain Mode',
+    islandEnabled: false,
+    homeBarEnabled: false,
+    updateRepo: 'mastermindexperience/aura-os'
+  };
+
+  let state = { ...DEFAULT_CONFIG };
+  let telemetry = {
+    isRoot: false,
+    device: 'Infinix Note 30 Pro',
+    rom: 'Project Infinity X',
+    batteryPct: 86,
+    batteryTemp: 33.4,
+    isCharging: false,
+    ramUsedGb: '4.1',
+    ramTotalGb: '8.0',
+    ramPct: 51,
+    activeWidgets: 0
+  };
+
+  const hasBridge = () => typeof window.AndroidBridge !== 'undefined';
+
+  function loadInitialState() {
+    if (hasBridge()) {
+      try {
+        const raw = window.AndroidBridge.getConfig();
+        if (raw) state = { ...DEFAULT_CONFIG, ...JSON.parse(raw) };
+      } catch (e) {
+        console.warn('Bridge getConfig failed:', e);
+      }
+      refreshTelemetry();
+    } else {
+      try {
+        const saved = localStorage.getItem('auraos_config');
+        if (saved) state = { ...DEFAULT_CONFIG, ...JSON.parse(saved) };
+      } catch (_) {}
+      renderTelemetry();
+    }
+  }
+
+  function refreshTelemetry() {
+    if (hasBridge()) {
+      try {
+        const raw = window.AndroidBridge.getTelemetry();
+        if (raw) telemetry = { ...telemetry, ...JSON.parse(raw) };
+      } catch (e) {
+        console.warn('Telemetry failed:', e);
+      }
+    }
+    renderTelemetry();
+  }
+
+  function showToast(msg) {
+    const toast = document.getElementById('toast');
+    toast.textContent = msg;
+    toast.hidden = false;
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => { toast.hidden = true; }, 2600);
+  }
+
+  // Elements
+  const liveWidget = document.getElementById('live-widget');
+  const sizeBadge = document.getElementById('preview-size-badge');
+  const noteInput = document.getElementById('opt-note');
+  const chk24h = document.getElementById('opt-24h');
+  const chkShowBat = document.getElementById('opt-show-bat');
+  const chkIsland = document.getElementById('opt-island');
+  const chkHomeBar = document.getElementById('opt-homebar');
+  const repoInput = document.getElementById('opt-update-repo');
+  const clockStyleRow = document.getElementById('clock-style-row');
+
+  function syncControlsFromState() {
+    document.querySelectorAll('#widget-type-group [data-widget]').forEach(btn => {
+      btn.classList.toggle('is-active', btn.dataset.widget === state.widgetType);
+    });
+    document.querySelectorAll('#theme-group [data-theme]').forEach(btn => {
+      btn.classList.toggle('is-active', btn.dataset.theme === state.theme);
+    });
+    document.querySelectorAll('#accent-group [data-color]').forEach(btn => {
+      btn.classList.toggle('is-active', btn.dataset.color.toUpperCase() === state.accent.toUpperCase());
+    });
+    document.querySelectorAll('#clock-style-group [data-cstyle]').forEach(btn => {
+      btn.classList.toggle('is-active', btn.dataset.cstyle === state.clockStyle);
+    });
+    chk24h.checked = !!state.use24h;
+    chkShowBat.checked = !!state.showBattery;
+    chkIsland.checked = !!state.islandEnabled;
+    chkHomeBar.checked = !!state.homeBarEnabled;
+    noteInput.value = state.note || '';
+    repoInput.value = state.updateRepo || '';
+    if (hasBridge() && typeof window.AndroidBridge.getAppVersion === 'function') {
+      document.getElementById('app-ver-pill').textContent = `v${window.AndroidBridge.getAppVersion()}`;
+    }
+    clockStyleRow.hidden = state.widgetType !== 'clock';
+    renderWidgetPreview();
+  }
+
+  function renderWidgetPreview() {
+    const isWide = state.widgetType === 'stack';
+    liveWidget.dataset.type = state.widgetType;
+    liveWidget.dataset.theme = state.theme;
+    liveWidget.dataset.size = isWide ? '4x2' : '2x2';
+    liveWidget.style.setProperty('--w-accent', state.accent);
+    document.documentElement.style.setProperty('--accent', state.accent);
+
+    sizeBadge.textContent = isWide ? '4×2 • Широкий стек' : '2×2 • Квадратный';
+
+    const views = {
+      clock: document.getElementById('w-view-clock'),
+      battery: document.getElementById('w-view-battery'),
+      calendar: document.getElementById('w-view-calendar'),
+      stack: document.getElementById('w-view-stack')
+    };
+    Object.entries(views).forEach(([key, el]) => {
+      el.hidden = key !== state.widgetType;
+    });
+
+    const digitalEl = document.getElementById('w-clock-digital');
+    const analogEl = document.getElementById('w-clock-analog');
+    digitalEl.hidden = state.clockStyle !== 'digital';
+    analogEl.hidden = state.clockStyle !== 'analog';
+
+    document.getElementById('w-clock-bat').hidden = !state.showBattery;
+    document.getElementById('w-cal-note').textContent = state.note || 'Без заметок';
+    document.getElementById('w-stack-note').textContent = state.note || 'Focus • Zero Drain';
+    updateClockDigits();
+  }
+
+  function updateClockDigits() {
+    const now = new Date();
+    const days = ['ВОСКРЕСЕНЬЕ', 'ПОНЕДЕЛЬНИК', 'ВТОРНИК', 'СРЕДА', 'ЧЕТВЕРГ', 'ПЯТНИЦА', 'СУББОТА'];
+    const months = ['янв.', 'февр.', 'марта', 'апр.', 'мая', 'июня', 'июля', 'авг.', 'сент.', 'окт.', 'нояб.', 'дек.'];
+    const monthsFull = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+
+    let h = now.getHours();
+    const m = String(now.getMinutes()).padStart(2, '0');
+    const s = now.getSeconds();
+    if (!state.use24h) {
+      h = h % 12 || 12;
+    }
+    const hh = String(h).padStart(2, '0');
+    const timeStr = `${hh}:${m}`;
+
+    document.getElementById('w-clock-time').textContent = timeStr;
+    document.getElementById('w-analog-label').textContent = timeStr;
+    document.getElementById('w-stack-time').textContent = timeStr;
+
+    const dayName = days[now.getDay()];
+    const dateNum = now.getDate();
+    document.getElementById('w-clock-tag').textContent = dayName;
+    document.getElementById('w-clock-date').textContent = `${dateNum} ${months[now.getMonth()]} • ${state.note || 'AuraOS'}`;
+
+    document.getElementById('w-cal-weekday').textContent = dayName;
+    document.getElementById('w-cal-day').textContent = String(dateNum);
+    document.getElementById('w-cal-month').textContent = months[now.getMonth()].toUpperCase();
+    document.getElementById('w-stack-day').textContent = `${dayName}, ${dateNum} ${months[now.getMonth()].toUpperCase()}`;
+
+    // Analog hands
+    const hourDeg = ((now.getHours() % 12) + now.getMinutes() / 60) * 30;
+    const minDeg = (now.getMinutes() + s / 60) * 6;
+    const secDeg = s * 6;
+    document.getElementById('hand-hour').style.transform = `rotate(${hourDeg}deg)`;
+    document.getElementById('hand-min').style.transform = `rotate(${minDeg}deg)`;
+    document.getElementById('hand-sec').style.transform = `rotate(${secDeg}deg)`;
+  }
+
+  function renderTelemetry() {
+    document.getElementById('device-subtitle').textContent = `${telemetry.device} • ${telemetry.rom}`;
+    const rootPill = document.getElementById('root-pill');
+    if (telemetry.isRoot) {
+      rootPill.textContent = 'Root: активен';
+      rootPill.classList.add('is-root');
+    } else {
+      rootPill.textContent = hasBridge() ? 'Без Root (обычный)' : 'Превью (ПК)';
+      rootPill.classList.remove('is-root');
+    }
+
+    const pct = Math.max(0, Math.min(100, Number(telemetry.batteryPct) || 0));
+    document.getElementById('w-clock-bat').textContent = `${pct}%`;
+    document.getElementById('w-bat-pct').textContent = `${pct}%`;
+    document.getElementById('w-bat-state').textContent = telemetry.isCharging ? '⚡ Зарядка' : '●';
+    document.getElementById('w-bat-meta').textContent = `${telemetry.batteryTemp}°C • RAM ${telemetry.ramUsedGb}/${telemetry.ramTotalGb} GB`;
+    document.getElementById('w-stack-bat').textContent = `${pct}%`;
+    document.getElementById('w-stack-ram').textContent = `${telemetry.ramPct}%`;
+
+    const offset = 201 - (201 * pct) / 100;
+    document.getElementById('bat-ring-fg').style.strokeDashoffset = String(offset);
+
+    document.getElementById('stat-bat-level').textContent = `${pct}%`;
+    document.getElementById('stat-bat-temp').textContent = `${telemetry.batteryTemp}°C • ${telemetry.isCharging ? 'Заряжается' : 'Разряд'}`;
+    document.getElementById('stat-ram').textContent = `${telemetry.ramUsedGb} / ${telemetry.ramTotalGb} GB`;
+    document.getElementById('stat-ram-pct').textContent = `Занято ${telemetry.ramPct}%`;
+    document.getElementById('stat-widgets-count').textContent = String(telemetry.activeWidgets || 0);
+  }
+
+  function saveState(notify = true) {
+    if (hasBridge()) {
+      window.AndroidBridge.saveConfig(JSON.stringify(state));
+      if (notify) showToast('Виджеты обновлены на рабочем столе');
+    } else {
+      localStorage.setItem('auraos_config', JSON.stringify(state));
+      if (notify) showToast('Конфиг сохранён (превью)');
+    }
+  }
+
+  // Event bindings
+  document.getElementById('widget-type-group').addEventListener('click', e => {
+    const btn = e.target.closest('[data-widget]');
+    if (!btn) return;
+    state.widgetType = btn.dataset.widget;
+    syncControlsFromState();
+  });
+
+  document.getElementById('theme-group').addEventListener('click', e => {
+    const btn = e.target.closest('[data-theme]');
+    if (!btn) return;
+    state.theme = btn.dataset.theme;
+    syncControlsFromState();
+  });
+
+  document.getElementById('accent-group').addEventListener('click', e => {
+    const btn = e.target.closest('[data-color]');
+    if (!btn) return;
+    state.accent = btn.dataset.color;
+    syncControlsFromState();
+  });
+
+  document.getElementById('clock-style-group').addEventListener('click', e => {
+    const btn = e.target.closest('[data-cstyle]');
+    if (!btn) return;
+    state.clockStyle = btn.dataset.cstyle;
+    syncControlsFromState();
+  });
+
+  chk24h.addEventListener('change', () => {
+    state.use24h = chk24h.checked;
+    updateClockDigits();
+  });
+
+  chkShowBat.addEventListener('change', () => {
+    state.showBattery = chkShowBat.checked;
+    renderWidgetPreview();
+  });
+
+  function toggleOverlayOption(key, checkbox, label) {
+    if (checkbox.checked && hasBridge() && !window.AndroidBridge.hasOverlayPermission()) {
+      checkbox.checked = false;
+      state[key] = false;
+      window.AndroidBridge.requestOverlayPermission();
+      showToast('Выдай разрешение «Поверх других окон» и повтори');
+      return;
+    }
+    state[key] = checkbox.checked;
+    saveState(false);
+    showToast(`${label}: ${checkbox.checked ? 'включён' : 'выключен'}`);
+  }
+
+  chkIsland.addEventListener('change', () => toggleOverlayOption('islandEnabled', chkIsland, 'Островок Gemini'));
+  chkHomeBar.addEventListener('change', () => toggleOverlayOption('homeBarEnabled', chkHomeBar, 'Нижний бар iOS'));
+
+  document.getElementById('btn-overlay-perm').addEventListener('click', () => {
+    if (hasBridge()) {
+      if (window.AndroidBridge.hasOverlayPermission()) {
+        showToast('Разрешение «Поверх других окон» уже выдано');
+      } else {
+        window.AndroidBridge.requestOverlayPermission();
+      }
+    } else {
+      showToast('Доступно на телефоне (SYSTEM_ALERT_WINDOW)');
+    }
+  });
+
+  noteInput.addEventListener('input', () => {
+    state.note = noteInput.value;
+    renderWidgetPreview();
+  });
+
+  document.getElementById('btn-save-apply').addEventListener('click', () => saveState(true));
+
+  document.getElementById('btn-pin-widget').addEventListener('click', () => {
+    saveState(false);
+    if (hasBridge()) {
+      const ok = window.AndroidBridge.pinWidget(state.widgetType);
+      showToast(ok ? 'Подтвердите добавление виджета' : 'Добавьте виджет через меню лаунчера');
+    } else {
+      showToast('На телефоне это закрепит виджет на рабочий стол');
+    }
+  });
+
+  // Tabs
+  const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
+  const panels = Array.from(document.querySelectorAll('[role="tabpanel"]'));
+
+  function selectTab(tab) {
+    const targetId = tab.dataset.tab;
+    tabs.forEach(t => t.setAttribute('aria-selected', String(t === tab)));
+    panels.forEach(p => {
+      const active = p.id === targetId;
+      p.hidden = !active;
+      if (active) p.setAttribute('tabindex', '0');
+      else p.removeAttribute('tabindex');
+    });
+    if (targetId === 'panel-battery') refreshTelemetry();
+  }
+
+  tabs.forEach((tab, idx) => {
+    tab.addEventListener('click', () => selectTab(tab));
+    tab.addEventListener('keydown', e => {
+      if (e.key === 'ArrowRight') selectTab(tabs[(idx + 1) % tabs.length]);
+      if (e.key === 'ArrowLeft') selectTab(tabs[(idx - 1 + tabs.length) % tabs.length]);
+    });
+  });
+
+  // Theme toggle for Studio UI
+  document.getElementById('theme-toggle-btn').addEventListener('click', () => {
+    const cur = document.documentElement.getAttribute('data-ui-theme');
+    const next = cur === 'light' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-ui-theme', next);
+  });
+
+  // Presets dialog
+  const presetsDialog = document.getElementById('presets-dialog');
+  document.getElementById('btn-presets').addEventListener('click', () => {
+    if (!presetsDialog.open) presetsDialog.showModal();
+  });
+  // Fallback light-dismiss when closedby="any" is unsupported
+  if (!('closedBy' in HTMLDialogElement.prototype)) {
+    const outside = (e, d) => {
+      const r = d.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+    let pressedOut = false;
+    presetsDialog.addEventListener('pointerdown', e => { pressedOut = outside(e, presetsDialog); });
+    presetsDialog.addEventListener('pointerup', e => { if (pressedOut && outside(e, presetsDialog)) presetsDialog.close(); });
+  }
+
+  const PRESETS = {
+    'amoled-minimal': { widgetType: 'clock', theme: 'oled', accent: '#0A84FF', clockStyle: 'digital', note: 'AMOLED • Zero Drain' },
+    'cupertino-light': { widgetType: 'calendar', theme: 'light', accent: '#FF375F', note: 'Важные дела дня' },
+    'swiss-analog': { widgetType: 'clock', theme: 'dark', accent: '#FF9F0A', clockStyle: 'analog', note: 'Swiss Minimal' },
+    'sunset-stack': { widgetType: 'stack', theme: 'sunset', accent: '#BF5AF2', note: 'Infinix Note 30 Pro' }
+  };
+
+  presetsDialog.addEventListener('click', e => {
+    const item = e.target.closest('[data-preset]');
+    if (!item) return;
+    const preset = PRESETS[item.dataset.preset];
+    if (preset) {
+      state = { ...state, ...preset };
+      syncControlsFromState();
+      presetsDialog.close();
+      showToast('Пресет применён — нажми «Сохранить и обновить»');
+    }
+  });
+
+  // Root Tweaks
+  document.getElementById('panel-tweaks').addEventListener('click', e => {
+    const btn = e.target.closest('[data-tweak]');
+    if (!btn) return;
+    const tweakId = btn.dataset.tweak;
+    if (hasBridge()) {
+      try {
+        const res = JSON.parse(window.AndroidBridge.applyTweak(tweakId));
+        showToast(res.message || (res.ok ? 'Твик применён' : 'Нужен Root-доступ'));
+      } catch (_) {
+        showToast('Ошибка выполнения твика');
+      }
+    } else {
+      showToast(`Превью: твик "${tweakId}" выполняется через su на телефоне`);
+    }
+  });
+
+  document.getElementById('btn-refresh-stats').addEventListener('click', () => {
+    refreshTelemetry();
+    showToast('Телеметрия обновлена');
+  });
+
+  document.getElementById('btn-export-module').addEventListener('click', () => {
+    const fb = document.getElementById('module-feedback');
+    if (hasBridge()) {
+      const path = window.AndroidBridge.exportMagiskModule();
+      fb.textContent = path ? `Сохранено: ${path}` : 'Не удалось сохранить модуль';
+      showToast(path ? 'Модуль сохранён в Download' : 'Ошибка экспорта');
+    } else {
+      fb.textContent = 'На телефоне ZIP сохранится в /sdcard/Download/aura-ios-module.zip';
+      showToast('ZIP модуля также лежит в папке magisk-module/ проекта');
+    }
+  });
+
+  // GitHub Releases OTA Updater
+  let pendingApkUrl = '';
+  const updateFb = document.getElementById('update-feedback');
+  const installBtn = document.getElementById('btn-install-update');
+
+  repoInput.addEventListener('change', () => {
+    state.updateRepo = repoInput.value.trim();
+    saveState(false);
+  });
+
+  document.getElementById('btn-check-update').addEventListener('click', () => {
+    const repo = repoInput.value.trim();
+    state.updateRepo = repo;
+    saveState(false);
+    installBtn.hidden = true;
+    pendingApkUrl = '';
+
+    if (!repo) {
+      updateFb.textContent = 'Введи репозиторий в формате username/repo';
+      return;
+    }
+    if (!hasBridge()) {
+      updateFb.textContent = `Превью: на телефоне проверит https://api.github.com/repos/${repo}/releases/latest`;
+      return;
+    }
+
+    updateFb.textContent = 'Проверяю GitHub Releases…';
+    setTimeout(() => {
+      try {
+        const res = JSON.parse(window.AndroidBridge.checkUpdates(repo));
+        if (!res.ok) {
+          updateFb.textContent = res.message || 'Ошибка проверки';
+          return;
+        }
+        if (res.hasUpdate) {
+          pendingApkUrl = res.apkUrl || '';
+          updateFb.textContent = `Доступна v${res.latestVersion} (установлена v${res.currentVersion})`;
+          installBtn.textContent = `Обновить до v${res.latestVersion}`;
+          installBtn.hidden = !pendingApkUrl;
+          if (!pendingApkUrl) {
+            updateFb.textContent += ' — но в релизе нет .apk файла';
+          }
+        } else {
+          updateFb.textContent = `Установлена актуальная версия v${res.currentVersion}`;
+        }
+      } catch (_) {
+        updateFb.textContent = 'Ошибка разбора ответа GitHub';
+      }
+    }, 30);
+  });
+
+  installBtn.addEventListener('click', () => {
+    if (!pendingApkUrl || !hasBridge()) return;
+    updateFb.textContent = 'Скачиваю APK и запускаю обновление…';
+    setTimeout(() => {
+      try {
+        const res = JSON.parse(window.AndroidBridge.installUpdate(pendingApkUrl));
+        updateFb.textContent = res.message || 'Готово';
+        showToast(res.message || 'Обновление');
+      } catch (_) {
+        updateFb.textContent = 'Ошибка установки обновления';
+      }
+    }, 30);
+  });
+
+  // Pause clock timer when page is hidden (battery hygiene)
+  let clockTimer = null;
+  function startTicker() {
+    if (clockTimer) return;
+    updateClockDigits();
+    clockTimer = setInterval(updateClockDigits, 1000);
+  }
+  function stopTicker() {
+    if (clockTimer) {
+      clearInterval(clockTimer);
+      clockTimer = null;
+    }
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') startTicker();
+    else stopTicker();
+  });
+
+  loadInitialState();
+  syncControlsFromState();
+  startTicker();
+})();
