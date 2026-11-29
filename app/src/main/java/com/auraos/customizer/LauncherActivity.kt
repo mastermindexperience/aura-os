@@ -841,48 +841,142 @@ class LauncherActivity : Activity() {
     private fun showAppContextMenu(pkg: String, label: String) {
         val cfg = WidgetPrefs.load(this)
         val inDock = cfg.dockApps.contains(pkg)
-        val actions = arrayOf(
-            if (inDock) "Убрать из Дока" else "Закрепить в Доке",
-            "О приложении",
-            "Удалить приложение",
-            "Открыть Студию AuraOS"
+
+        val backdrop = FrameLayout(this).apply {
+            setBackgroundColor(Color.parseColor("#8C000000"))
+            isClickable = true
+            alpha = 0f
+        }
+
+        val dismissMenu: () -> Unit = {
+            backdrop.animate().alpha(0f).setDuration(140).withEndAction {
+                rootFrame.removeView(backdrop)
+            }.start()
+        }
+        backdrop.setOnClickListener { dismissMenu() }
+
+        val sheet = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(24), 0, dp(24), 0)
+            scaleX = 0.90f
+            scaleY = 0.90f
+            setOnClickListener { /* consume */ }
+        }
+
+        // Top App Preview Card (Liquid Glass)
+        val headerCard = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundResource(R.drawable.bg_widget_liquid_glass)
+            setPadding(dp(14), dp(12), dp(16), dp(12))
+            layoutParams = LinearLayout.LayoutParams(dp(260), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(10)
+            }
+        }
+        val iconView = ImageView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(12) }
+            val bmp = AppHelper.loadSquircleIcon(this@LauncherActivity, pkg, label, cfg.iconPack, 96)
+            if (bmp != null) setImageBitmap(bmp)
+        }
+        val titleView = TextView(this).apply {
+            text = label
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f)
+            typeface = Typeface.DEFAULT_BOLD
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        headerCard.addView(iconView)
+        headerCard.addView(titleView)
+
+        // Translucent iOS Liquid Glass Action List
+        val menuCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_widget_liquid_glass)
+            layoutParams = LinearLayout.LayoutParams(dp(260), ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+
+        val items = listOf(
+            Triple(if (inDock) "Убрать из Дока" else "Закрепить в Доке", "#FFFFFF") {
+                val updated = cfg.dockApps.toMutableList()
+                if (inDock) updated.remove(pkg)
+                else {
+                    if (updated.size >= 4) updated.removeAt(updated.lastIndex)
+                    updated.add(pkg)
+                }
+                val nextCfg = cfg.copy(dockApps = updated)
+                WidgetPrefs.save(this, nextCfg.toJson())
+                WidgetRenderer.refreshAll(this)
+                reloadDesktop(force = true)
+            },
+            Triple("О приложении", "#FFFFFF") {
+                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.parse("package:$pkg")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(intent)
+            },
+            Triple("Студия AuraOS", "#FFFFFF") {
+                startActivity(Intent(this, MainActivity::class.java))
+            },
+            Triple("Удалить приложение", "#FF453A") {
+                @Suppress("DEPRECATION")
+                val intent = Intent(Intent.ACTION_DELETE).apply {
+                    data = Uri.parse("package:$pkg")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(intent)
+            }
         )
-        android.app.AlertDialog.Builder(this)
-            .setTitle(label)
-            .setItems(actions) { _, which ->
-                when (which) {
-                    0 -> {
-                        val updated = cfg.dockApps.toMutableList()
-                        if (inDock) {
-                            updated.remove(pkg)
-                        } else {
-                            if (updated.size >= 4) updated.removeAt(updated.lastIndex)
-                            updated.add(pkg)
-                        }
-                        val nextCfg = cfg.copy(dockApps = updated)
-                        WidgetPrefs.save(this, nextCfg.toJson())
-                        WidgetRenderer.refreshAll(this)
-                        reloadDesktop(force = true)
-                    }
-                    1 -> {
-                        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                            data = Uri.parse("package:$pkg")
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        }
-                        startActivity(intent)
-                    }
-                    2 -> {
-                        @Suppress("DEPRECATION")
-                        val intent = Intent(Intent.ACTION_DELETE).apply {
-                            data = Uri.parse("package:$pkg")
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        }
-                        startActivity(intent)
-                    }
-                    3 -> startActivity(Intent(this, MainActivity::class.java))
+
+        items.forEachIndexed { idx, (text, colorHex, action) ->
+            val row = TextView(this).apply {
+                this.text = text
+                setTextColor(Color.parseColor(colorHex))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                typeface = if (idx == 0) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                setPadding(dp(18), dp(14), dp(18), dp(14))
+                setOnClickListener {
+                    dismissMenu()
+                    action()
                 }
             }
-            .show()
+            menuCard.addView(row)
+            if (idx < items.lastIndex) {
+                val divider = View(this).apply {
+                    setBackgroundColor(Color.parseColor("#29FFFFFF"))
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1)
+                }
+                menuCard.addView(divider)
+            }
+        }
+
+        sheet.addView(headerCard)
+        sheet.addView(menuCard)
+        backdrop.addView(
+            sheet,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER
+            )
+        )
+        rootFrame.addView(
+            backdrop,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+
+        backdrop.animate().alpha(1f).setDuration(160).start()
+        sheet.animate()
+            .scaleX(1f)
+            .scaleY(1f)
+            .setDuration(220)
+            .setInterpolator(android.view.animation.OvershootInterpolator(1.05f))
+            .start()
     }
 
     private fun launchPackage(pkg: String) {
