@@ -252,6 +252,27 @@ html[data-ui-theme="dark"] {
     block-size: 156px;
   }
 
+  .ios-widget[data-size="4x1"] {
+    inline-size: min(100%, 336px);
+    block-size: 82px;
+    padding: 10px 14px;
+    border-radius: 28px;
+  }
+
+  .ios-widget[data-theme="glass_light"] {
+    background: rgba(255, 255, 255, 0.34);
+    backdrop-filter: blur(22px);
+    border-color: rgba(255, 255, 255, 0.42);
+    color: #FFFFFF;
+  }
+
+  .ios-widget[data-theme="glass_dark"] {
+    background: rgba(28, 28, 34, 0.68);
+    backdrop-filter: blur(22px);
+    border-color: rgba(255, 255, 255, 0.22);
+    color: #FFFFFF;
+  }
+
   .ios-widget[data-theme="oled"] {
     background: #000000;
     color: #F5F5F7;
@@ -580,6 +601,108 @@ html[data-ui-theme="dark"] {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
     gap: 8px;
+  }
+
+  .seg-wide {
+    grid-column: 1 / -1;
+  }
+
+  /* iOS Dock Preview & Slots */
+  .w-dock {
+    justify-content: center;
+  }
+
+  .dock-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-evenly;
+    gap: 12px;
+    inline-size: 100%;
+  }
+
+  .dock-preview-icon {
+    inline-size: 50px;
+    block-size: 50px;
+    border-radius: 14px;
+    display: grid;
+    place-items: center;
+    background: rgba(255, 255, 255, 0.14);
+    overflow: hidden;
+    font-size: 0.72rem;
+    font-weight: 700;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    cursor: pointer;
+  }
+
+  .dock-preview-icon img {
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+  }
+
+  .dock-slots-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+  }
+
+  .dock-slot-btn {
+    border: 1px solid var(--border-hairline);
+    background: var(--bg-subtle);
+    border-radius: 14px;
+    padding: 8px 4px;
+    display: grid;
+    place-items: center;
+    gap: 5px;
+    cursor: pointer;
+    min-inline-size: 0;
+  }
+
+  .dock-slot-btn img {
+    inline-size: 36px;
+    block-size: 36px;
+    border-radius: 10px;
+  }
+
+  .dock-slot-btn span {
+    font-size: 0.68rem;
+    font-weight: 600;
+    max-inline-size: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .picker-controls {
+    display: flex;
+    gap: 8px;
+    margin-block-end: 10px;
+  }
+
+  .app-picker-list {
+    display: grid;
+    gap: 6px;
+    max-block-size: 52dvh;
+    overflow-y: auto;
+  }
+
+  .app-pick-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border: 1px solid var(--border-hairline);
+    background: var(--bg-subtle);
+    border-radius: 12px;
+    cursor: pointer;
+    text-align: start;
+  }
+
+  .app-pick-row img {
+    inline-size: 32px;
+    block-size: 32px;
+    border-radius: 8px;
+    flex-shrink: 0;
   }
 
   .seg-btn {

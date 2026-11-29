@@ -5,8 +5,10 @@
     <string name="widget_battery_label">AuraOS • Батарея 2×2 (iOS)</string>
     <string name="widget_calendar_label">AuraOS • Календарь 2×2 (iOS)</string>
     <string name="widget_stack_label">AuraOS • Смарт-стек 4×2 (iOS)</string>
+    <string name="widget_dock_label">AuraOS • Док iOS 4×1 (до 4 иконок)</string>
     <string name="widget_clock_desc">Минималистичные квадратные часы в стиле iOS с нулевым расходом батареи</string>
     <string name="widget_battery_desc">Заряд, температура и RAM без фоновых пробуждений</string>
     <string name="widget_calendar_desc">Квадратная карточка дня и заметки в стиле iOS</string>
     <string name="widget_stack_desc">Широкий виджет 4×2: время, дата, заряд и заметка</string>
+    <string name="widget_dock_desc">Нижняя стеклянная панель iOS Dock с 1–4 закреплёнными приложениями</string>
 </resources>

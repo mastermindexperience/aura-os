@@ -43,6 +43,9 @@ object WidgetRenderer {
         updateIds(context, awm, SmartStackWidgetProvider::class.java) { id ->
             awm.updateAppWidget(id, buildStackViews(context, cfg, tel))
         }
+        updateIds(context, awm, DockWidgetProvider::class.java) { id ->
+            awm.updateAppWidget(id, buildDockViews(context, cfg))
+        }
     }
 
     private fun updateIds(
@@ -174,6 +177,52 @@ object WidgetRenderer {
         rv.setTextColor(R.id.tv_stack_ram, primaryColor)
 
         rv.setOnClickPendingIntent(R.id.widget_root, openAppIntent(context))
+        return rv
+    }
+
+    fun buildDockViews(context: Context, cfg: WidgetConfig): RemoteViews {
+        val rv = RemoteViews(context.packageName, R.layout.widget_dock_4x1)
+        val bgRes = when (cfg.dockTheme) {
+            "glass_light" -> R.drawable.bg_dock_ios_light
+            "oled" -> R.drawable.bg_widget_oled
+            "sunset" -> R.drawable.bg_widget_sunset
+            else -> R.drawable.bg_dock_ios_dark
+        }
+        rv.setInt(R.id.widget_root, "setBackgroundResource", bgRes)
+
+        val slotIds = intArrayOf(R.id.dock_slot_0, R.id.dock_slot_1, R.id.dock_slot_2, R.id.dock_slot_3)
+        val iconIds = intArrayOf(R.id.dock_icon_0, R.id.dock_icon_1, R.id.dock_icon_2, R.id.dock_icon_3)
+        val apps = cfg.dockApps.take(4)
+
+        for (i in 0 until 4) {
+            val pkg = apps.getOrNull(i)
+            if (pkg.isNullOrBlank()) {
+                rv.setViewVisibility(slotIds[i], View.GONE)
+                continue
+            }
+            rv.setViewVisibility(slotIds[i], View.VISIBLE)
+            val bmp = AppHelper.loadSquircleIcon(context, pkg, 96)
+            if (bmp != null) {
+                rv.setImageViewBitmap(iconIds[i], bmp)
+            } else {
+                rv.setImageViewResource(iconIds[i], R.drawable.ic_gemini_sparkle)
+            }
+            val launch = context.packageManager.getLaunchIntentForPackage(pkg)?.apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            val pi = if (launch != null) {
+                PendingIntent.getActivity(
+                    context,
+                    300 + i,
+                    launch,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+            } else {
+                openAppIntent(context)
+            }
+            rv.setOnClickPendingIntent(slotIds[i], pi)
+        }
+
         return rv
     }
 

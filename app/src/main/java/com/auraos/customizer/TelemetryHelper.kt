@@ -64,7 +64,8 @@ object TelemetryHelper {
             ClockWidgetProvider::class.java,
             BatteryWidgetProvider::class.java,
             CalendarWidgetProvider::class.java,
-            SmartStackWidgetProvider::class.java
+            SmartStackWidgetProvider::class.java,
+            DockWidgetProvider::class.java
         ).sumOf { awm.getAppWidgetIds(ComponentName(context, it)).size }
 
         val romName = readSystemProp("ro.infinity.version")

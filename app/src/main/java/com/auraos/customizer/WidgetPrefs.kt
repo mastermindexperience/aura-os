@@ -1,6 +1,7 @@
 package com.auraos.customizer
 
 import android.content.Context
+import org.json.JSONArray
 import org.json.JSONObject
 
 data class WidgetConfig(
@@ -13,7 +14,9 @@ data class WidgetConfig(
     val note: String = "Focus • Zero Drain Mode",
     val islandEnabled: Boolean = false,
     val homeBarEnabled: Boolean = false,
-    val updateRepo: String = "mastermindexperience/aura-os"
+    val updateRepo: String = "mastermindexperience/aura-os",
+    val dockTheme: String = "glass_dark",
+    val dockApps: List<String> = emptyList()
 ) {
     fun toJson(): String = JSONObject().apply {
         put("widgetType", widgetType)
@@ -26,6 +29,8 @@ data class WidgetConfig(
         put("islandEnabled", islandEnabled)
         put("homeBarEnabled", homeBarEnabled)
         put("updateRepo", updateRepo)
+        put("dockTheme", dockTheme)
+        put("dockApps", JSONArray(dockApps))
     }.toString()
 
     companion object {
@@ -33,6 +38,14 @@ data class WidgetConfig(
             if (raw.isNullOrBlank()) return WidgetConfig()
             return try {
                 val j = JSONObject(raw)
+                val arr = j.optJSONArray("dockApps")
+                val apps = mutableListOf<String>()
+                if (arr != null) {
+                    for (i in 0 until minOf(arr.length(), 4)) {
+                        val pkg = arr.optString(i, "")
+                        if (pkg.isNotBlank()) apps.add(pkg)
+                    }
+                }
                 WidgetConfig(
                     widgetType = j.optString("widgetType", "clock"),
                     theme = j.optString("theme", "oled"),
@@ -43,7 +56,9 @@ data class WidgetConfig(
                     note = j.optString("note", "Focus • Zero Drain Mode"),
                     islandEnabled = j.optBoolean("islandEnabled", false),
                     homeBarEnabled = j.optBoolean("homeBarEnabled", false),
-                    updateRepo = j.optString("updateRepo", "mastermindexperience/aura-os")
+                    updateRepo = j.optString("updateRepo", "mastermindexperience/aura-os"),
+                    dockTheme = j.optString("dockTheme", "glass_dark"),
+                    dockApps = apps
                 )
             } catch (_: Exception) {
                 WidgetConfig()
@@ -58,7 +73,12 @@ object WidgetPrefs {
 
     fun load(context: Context): WidgetConfig {
         val sp = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-        return WidgetConfig.fromJson(sp.getString(KEY_CONFIG, null))
+        val cfg = WidgetConfig.fromJson(sp.getString(KEY_CONFIG, null))
+        return if (cfg.dockApps.isEmpty()) {
+            cfg.copy(dockApps = AppHelper.resolveDefaultDockApps(context))
+        } else {
+            cfg
+        }
     }
 
     fun save(context: Context, json: String): WidgetConfig {

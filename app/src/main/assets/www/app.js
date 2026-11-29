@@ -11,8 +11,20 @@
     note: 'Focus • Zero Drain Mode',
     islandEnabled: false,
     homeBarEnabled: false,
-    updateRepo: 'mastermindexperience/aura-os'
+    updateRepo: 'mastermindexperience/aura-os',
+    dockTheme: 'glass_dark',
+    dockApps: []
   };
+
+  const MOCK_APPS = [
+    { pkg: 'com.google.android.dialer', label: 'Телефон', icon: '' },
+    { pkg: 'org.telegram.messenger', label: 'Telegram', icon: '' },
+    { pkg: 'com.android.chrome', label: 'Chrome', icon: '' },
+    { pkg: 'com.android.camera2', label: 'Камера', icon: '' },
+    { pkg: 'com.google.android.apps.bard', label: 'Gemini', icon: '' }
+  ];
+  let installedApps = [];
+  let activeDockSlot = 0;
 
   let state = { ...DEFAULT_CONFIG };
   let telemetry = {
@@ -30,7 +42,20 @@
 
   const hasBridge = () => typeof window.AndroidBridge !== 'undefined';
 
+  function loadInstalledApps() {
+    if (hasBridge() && typeof window.AndroidBridge.getInstalledApps === 'function') {
+      try {
+        installedApps = JSON.parse(window.AndroidBridge.getInstalledApps()) || [];
+      } catch (_) {
+        installedApps = [...MOCK_APPS];
+      }
+    } else {
+      installedApps = [...MOCK_APPS];
+    }
+  }
+
   function loadInitialState() {
+    loadInstalledApps();
     if (hasBridge()) {
       try {
         const raw = window.AndroidBridge.getConfig();
@@ -78,6 +103,8 @@
   const chkHomeBar = document.getElementById('opt-homebar');
   const repoInput = document.getElementById('opt-update-repo');
   const clockStyleRow = document.getElementById('clock-style-row');
+  const dockConfigCard = document.getElementById('dock-config-card');
+  const appearanceCard = document.getElementById('opt-note').closest('.card');
 
   function syncControlsFromState() {
     document.querySelectorAll('#widget-type-group [data-widget]').forEach(btn => {
@@ -85,6 +112,9 @@
     });
     document.querySelectorAll('#theme-group [data-theme]').forEach(btn => {
       btn.classList.toggle('is-active', btn.dataset.theme === state.theme);
+    });
+    document.querySelectorAll('#dock-theme-group [data-dock-theme]').forEach(btn => {
+      btn.classList.toggle('is-active', btn.dataset.dockTheme === state.dockTheme);
     });
     document.querySelectorAll('#accent-group [data-color]').forEach(btn => {
       btn.classList.toggle('is-active', btn.dataset.color.toUpperCase() === state.accent.toUpperCase());
@@ -101,25 +131,86 @@
     if (hasBridge() && typeof window.AndroidBridge.getAppVersion === 'function') {
       document.getElementById('app-ver-pill').textContent = `v${window.AndroidBridge.getAppVersion()}`;
     }
+    const isDock = state.widgetType === 'dock';
+    dockConfigCard.hidden = !isDock;
+    appearanceCard.hidden = isDock;
     clockStyleRow.hidden = state.widgetType !== 'clock';
+    renderDockSlots();
     renderWidgetPreview();
+  }
+
+  function findAppInfo(pkg) {
+    return installedApps.find(a => a.pkg === pkg) || { pkg, label: pkg ? pkg.split('.').pop() : 'Пусто', icon: '' };
+  }
+
+  function renderDockSlots() {
+    const grid = document.getElementById('dock-slots-grid');
+    const previewRow = document.getElementById('dock-preview-row');
+    grid.innerHTML = '';
+    previewRow.innerHTML = '';
+    const apps = Array.isArray(state.dockApps) ? state.dockApps : [];
+
+    for (let i = 0; i < 4; i++) {
+      const pkg = apps[i] || '';
+      const info = pkg ? findAppInfo(pkg) : { pkg: '', label: `+ Слот ${i + 1}`, icon: '' };
+
+      // Slot editor button
+      const slotBtn = document.createElement('button');
+      slotBtn.type = 'button';
+      slotBtn.className = 'dock-slot-btn';
+      slotBtn.dataset.slot = String(i);
+      if (info.icon) {
+        const img = document.createElement('img');
+        img.src = info.icon;
+        img.alt = '';
+        slotBtn.appendChild(img);
+      } else {
+        const ph = document.createElement('span');
+        ph.textContent = pkg ? info.label.slice(0, 2).toUpperCase() : '+';
+        slotBtn.appendChild(ph);
+      }
+      const lbl = document.createElement('span');
+      lbl.textContent = info.label;
+      slotBtn.appendChild(lbl);
+      grid.appendChild(slotBtn);
+
+      // Live dock preview icon (only show filled slots, or first 4 placeholders if all empty)
+      if (pkg || (apps.length === 0 && i < 4)) {
+        const pBtn = document.createElement('button');
+        pBtn.type = 'button';
+        pBtn.className = 'dock-preview-icon';
+        pBtn.dataset.slot = String(i);
+        pBtn.setAttribute('aria-label', info.label);
+        if (info.icon) {
+          const pImg = document.createElement('img');
+          pImg.src = info.icon;
+          pImg.alt = '';
+          pBtn.appendChild(pImg);
+        } else {
+          pBtn.textContent = (info.label || '?').slice(0, 2).toUpperCase();
+        }
+        previewRow.appendChild(pBtn);
+      }
+    }
   }
 
   function renderWidgetPreview() {
     const isWide = state.widgetType === 'stack';
+    const isDock = state.widgetType === 'dock';
     liveWidget.dataset.type = state.widgetType;
-    liveWidget.dataset.theme = state.theme;
-    liveWidget.dataset.size = isWide ? '4x2' : '2x2';
+    liveWidget.dataset.theme = isDock ? state.dockTheme : state.theme;
+    liveWidget.dataset.size = isDock ? '4x1' : (isWide ? '4x2' : '2x2');
     liveWidget.style.setProperty('--w-accent', state.accent);
     document.documentElement.style.setProperty('--accent', state.accent);
 
-    sizeBadge.textContent = isWide ? '4×2 • Широкий стек' : '2×2 • Квадратный';
+    sizeBadge.textContent = isDock ? '4×1 • iOS Док' : (isWide ? '4×2 • Широкий стек' : '2×2 • Квадратный');
 
     const views = {
       clock: document.getElementById('w-view-clock'),
       battery: document.getElementById('w-view-battery'),
       calendar: document.getElementById('w-view-calendar'),
-      stack: document.getElementById('w-view-stack')
+      stack: document.getElementById('w-view-stack'),
+      dock: document.getElementById('w-view-dock')
     };
     Object.entries(views).forEach(([key, el]) => {
       el.hidden = key !== state.widgetType;
@@ -226,6 +317,76 @@
     if (!btn) return;
     state.theme = btn.dataset.theme;
     syncControlsFromState();
+  });
+
+  document.getElementById('dock-theme-group').addEventListener('click', e => {
+    const btn = e.target.closest('[data-dock-theme]');
+    if (!btn) return;
+    state.dockTheme = btn.dataset.dockTheme;
+    syncControlsFromState();
+  });
+
+  // App Picker for iOS Dock
+  const appPickerDialog = document.getElementById('app-picker-dialog');
+  const appSearchInput = document.getElementById('app-search-input');
+  const appPickerList = document.getElementById('app-picker-list');
+
+  function renderAppPickerList(query = '') {
+    appPickerList.innerHTML = '';
+    const q = query.trim().toLowerCase();
+    const filtered = installedApps.filter(a =>
+      !q || a.label.toLowerCase().includes(q) || a.pkg.toLowerCase().includes(q)
+    );
+    for (const app of filtered) {
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'app-pick-row';
+      row.dataset.pkg = app.pkg;
+      if (app.icon) {
+        const img = document.createElement('img');
+        img.src = app.icon;
+        img.alt = '';
+        row.appendChild(img);
+      }
+      const txt = document.createElement('span');
+      txt.textContent = app.label;
+      row.appendChild(txt);
+      appPickerList.appendChild(row);
+    }
+  }
+
+  function openDockSlotPicker(slotIdx) {
+    activeDockSlot = slotIdx;
+    appSearchInput.value = '';
+    renderAppPickerList('');
+    if (!appPickerDialog.open) appPickerDialog.showModal();
+  }
+
+  document.getElementById('dock-slots-grid').addEventListener('click', e => {
+    const btn = e.target.closest('[data-slot]');
+    if (btn) openDockSlotPicker(Number(btn.dataset.slot));
+  });
+  document.getElementById('dock-preview-row').addEventListener('click', e => {
+    const btn = e.target.closest('[data-slot]');
+    if (btn) openDockSlotPicker(Number(btn.dataset.slot));
+  });
+
+  appSearchInput.addEventListener('input', () => renderAppPickerList(appSearchInput.value));
+
+  appPickerList.addEventListener('click', e => {
+    const row = e.target.closest('[data-pkg]');
+    if (!row) return;
+    if (!Array.isArray(state.dockApps)) state.dockApps = [];
+    state.dockApps[activeDockSlot] = row.dataset.pkg;
+    syncControlsFromState();
+    appPickerDialog.close();
+  });
+
+  document.getElementById('btn-clear-slot').addEventListener('click', () => {
+    if (!Array.isArray(state.dockApps)) state.dockApps = [];
+    state.dockApps[activeDockSlot] = '';
+    syncControlsFromState();
+    appPickerDialog.close();
   });
 
   document.getElementById('accent-group').addEventListener('click', e => {
@@ -339,9 +500,11 @@
       const r = d.getBoundingClientRect();
       return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
     };
-    let pressedOut = false;
-    presetsDialog.addEventListener('pointerdown', e => { pressedOut = outside(e, presetsDialog); });
-    presetsDialog.addEventListener('pointerup', e => { if (pressedOut && outside(e, presetsDialog)) presetsDialog.close(); });
+    [presetsDialog, appPickerDialog].forEach(dlg => {
+      let pressedOut = false;
+      dlg.addEventListener('pointerdown', e => { pressedOut = outside(e, dlg); });
+      dlg.addEventListener('pointerup', e => { if (pressedOut && outside(e, dlg)) dlg.close(); });
+    });
   }
 
   const PRESETS = {

@@ -110,6 +110,11 @@
                   </div>
                 </div>
               </div>
+
+              <!-- iOS Dock 4x1 -->
+              <div class="w-view w-dock" id="w-view-dock" hidden>
+                <div class="dock-row" id="dock-preview-row"></div>
+              </div>
             </div>
           </div>
 
@@ -127,6 +132,23 @@
             <button type="button" class="seg-btn" data-widget="battery">Батарея 2×2</button>
             <button type="button" class="seg-btn" data-widget="calendar">Календарь 2×2</button>
             <button type="button" class="seg-btn" data-widget="stack">Стек 4×2</button>
+            <button type="button" class="seg-btn seg-wide" data-widget="dock">Док iOS 4×1 (до 4 иконок)</button>
+          </div>
+        </div>
+
+        <!-- iOS Dock Config Card (shown when Dock is selected) -->
+        <div class="card" id="dock-config-card" hidden>
+          <h2 class="card-title">Приложения в нижнем Доке (до 4)</h2>
+          <p class="muted-text">Нажми на слот, чтобы выбрать любую программу с телефона. В лаунчере поставь виджет «AuraOS • Док iOS 4×1» вниз экрана.</p>
+          <div class="dock-slots-grid" id="dock-slots-grid"></div>
+          <div class="control-row">
+            <span class="control-label">Стиль подложки Дока</span>
+            <div class="pill-row" id="dock-theme-group">
+              <button type="button" class="pill-opt is-active" data-dock-theme="glass_dark">Тёмное стекло</button>
+              <button type="button" class="pill-opt" data-dock-theme="glass_light">Светлое стекло</button>
+              <button type="button" class="pill-opt" data-dock-theme="oled">OLED Чёрный</button>
+              <button type="button" class="pill-opt" data-dock-theme="sunset">Градиент</button>
+            </div>
           </div>
         </div>
 
@@ -200,8 +222,8 @@
 
           <label class="switch-row" for="opt-homebar">
             <div>
-              <strong>Нижний бар как у iPhone</strong>
-              <p class="muted-text">Широкая белая полоска Home Indicator внизу (не мешает свайпам).</p>
+              <strong>Полоска Home Indicator (внизу)</strong>
+              <p class="muted-text">Широкая белая полоска снизу экрана как на iPhone (не мешает свайпам).</p>
             </div>
             <input type="checkbox" id="opt-homebar">
           </label>
@@ -321,7 +343,7 @@
         <div class="card">
           <div class="card-header-row">
             <h2 class="card-title">Обновление (GitHub Releases)</h2>
-            <span class="pill" id="app-ver-pill">v1.1.0</span>
+            <span class="pill" id="app-ver-pill">v1.2.0</span>
           </div>
           <p class="muted-text">Без фоновой слежки — проверка запускается только по кнопке. При наличии Root обновление ставится в один клик поверх старой версии.</p>
 
@@ -402,6 +424,21 @@
         <span>Широкий виджет 4×2 с градиентом, заметкой и телеметрией</span>
       </button>
     </div>
+  </dialog>
+
+  <!-- Native Modal Dialog for iOS Dock App Picker -->
+  <dialog id="app-picker-dialog" aria-labelledby="app-picker-title" closedby="any">
+    <div class="dialog-head">
+      <h1 id="app-picker-title">Выбор приложения для Дока</h1>
+      <form method="dialog">
+        <button type="submit" class="chip-btn" value="close" aria-label="Закрыть">✕</button>
+      </form>
+    </div>
+    <div class="picker-controls">
+      <input type="search" id="app-search-input" class="text-input" placeholder="Поиск приложения…">
+      <button type="button" class="btn-small btn-danger" id="btn-clear-slot">Очистить слот</button>
+    </div>
+    <div class="app-picker-list" id="app-picker-list"></div>
   </dialog>
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>

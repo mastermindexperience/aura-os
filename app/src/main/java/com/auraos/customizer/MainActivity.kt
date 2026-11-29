@@ -142,6 +142,9 @@ class MainActivity : Activity() {
         fun getTelemetry(): String = TelemetryHelper.collect(this@MainActivity).toJson()
 
         @JavascriptInterface
+        fun getInstalledApps(): String = AppHelper.getInstalledLauncherAppsJson(this@MainActivity)
+
+        @JavascriptInterface
         fun pinWidget(widgetType: String): Boolean {
             val awm = AppWidgetManager.getInstance(this@MainActivity)
             if (!awm.isRequestPinAppWidgetSupported) return false
@@ -149,6 +152,7 @@ class MainActivity : Activity() {
                 "battery" -> BatteryWidgetProvider::class.java
                 "calendar" -> CalendarWidgetProvider::class.java
                 "stack" -> SmartStackWidgetProvider::class.java
+                "dock" -> DockWidgetProvider::class.java
                 else -> ClockWidgetProvider::class.java
             }
             val provider = ComponentName(this@MainActivity, cls)
