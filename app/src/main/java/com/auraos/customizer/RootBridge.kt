@@ -31,7 +31,7 @@ object RootBridge {
             "ios_gestural_bar" ->
                 "settings put system gesture_navbar_length_mode 2 2>/dev/null; settings put system navigation_bar_hint 0 2>/dev/null; cmd overlay enable com.android.internal.systemui.navbar.gestural_wide_back 2>/dev/null || cmd overlay enable com.android.internal.systemui.navbar.gestural 2>/dev/null || true"
             "hide_sys_pill" ->
-                "settings put system navigation_bar_hint 0 2>/dev/null; settings put secure gesture_navbar_length_mode 0 2>/dev/null; settings put system gesture_navbar_length_mode 0 2>/dev/null; true"
+                "settings put system navigation_bar_hint 0 2>/dev/null; settings put secure navigation_bar_hint 0 2>/dev/null; settings put secure gesture_navbar_length_mode 0 2>/dev/null; settings put system gesture_navbar_length_mode 0 2>/dev/null; for o in \$(cmd overlay list 2>/dev/null | grep -E 'gestural.*no_hint|navbar.*hide' | sed 's/\\[.*\\] //'); do cmd overlay enable \"\$o\" 2>/dev/null; done; true"
             "hz_120" ->
                 "settings put system peak_refresh_rate 120.0 && settings put system min_refresh_rate 120.0"
             "hz_auto" ->

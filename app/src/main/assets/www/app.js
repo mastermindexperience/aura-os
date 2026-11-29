@@ -477,6 +477,18 @@
     }
   });
 
+  document.getElementById('btn-notif-perm').addEventListener('click', () => {
+    if (hasBridge() && typeof window.AndroidBridge.hasNotificationAccess === 'function') {
+      if (window.AndroidBridge.hasNotificationAccess()) {
+        showToast('Доступ к уведомлениям уже включён для Островка');
+      } else {
+        window.AndroidBridge.requestNotificationAccess();
+      }
+    } else {
+      showToast('На телефоне откроет доступ к уведомлениям для живого Островка');
+    }
+  });
+
   noteInput.addEventListener('input', () => {
     state.note = noteInput.value;
     renderWidgetPreview();

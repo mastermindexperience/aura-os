@@ -1,5 +1,6 @@
 package com.auraos.customizer
 
+import android.animation.ValueAnimator
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -11,8 +12,10 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.hardware.camera2.CameraManager
+import android.media.AudioManager
 import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
@@ -20,27 +23,52 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.provider.Settings
+import android.text.TextUtils
+import android.transition.AutoTransition
+import android.transition.TransitionManager
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.view.animation.OvershootInterpolator
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import kotlin.math.sin
 
 class AuraOverlayService : Service() {
+
+    companion object {
+        const val ACTION_NOTIF_POSTED = "com.auraos.customizer.ACTION_NOTIF_POSTED"
+        const val ACTION_MEDIA_UPDATE = "com.auraos.customizer.ACTION_MEDIA_UPDATE"
+    }
 
     private var windowManager: WindowManager? = null
     private var islandRoot: LinearLayout? = null
     private var islandCollapsed: LinearLayout? = null
     private var islandExpanded: LinearLayout? = null
     private var collapsedStatusText: TextView? = null
+    private var eqContainer: LinearLayout? = null
+    private var eqBars: List<View> = emptyList()
+
+    private var expandedTitleText: TextView? = null
+    private var expandedSubText: TextView? = null
     private var expandedBatteryText: TextView? = null
+    private var expandedIconView: ImageView? = null
+    private var mediaControlsRow: LinearLayout? = null
     private var torchBtn: TextView? = null
     private var homeBarView: View? = null
 
     private var isExpanded = false
     private var torchOn = false
+    private var screenOn = true
+    private var lastNotifPkg: String? = null
+    private var currentTrackTitle: String = ""
+    private var currentTrackArtist: String = ""
+
+    private var eqAnimator: ValueAnimator? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private val autoCollapseRunnable = Runnable { setExpanded(false) }
 
@@ -48,22 +76,26 @@ class AuraOverlayService : Service() {
         override fun onReceive(context: Context, intent: Intent?) {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> {
-                    setExpanded(false)
+                    screenOn = false
+                    stopEqAnimation()
+                    setExpanded(false, animate = false)
                     islandRoot?.visibility = View.GONE
                     homeBarView?.visibility = View.GONE
                 }
                 Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
+                    screenOn = true
                     val cfg = WidgetPrefs.load(this@AuraOverlayService)
                     if (cfg.islandEnabled) {
                         islandRoot?.visibility = View.VISIBLE
                         updateBatteryBadge()
+                        refreshMusicVisualState()
                     }
                     if (cfg.homeBarEnabled) {
                         homeBarView?.visibility = View.VISIBLE
                     }
                 }
                 Intent.ACTION_POWER_CONNECTED -> {
-                    updateBatteryBadge(forceBanner = "⚡ Зарядка")
+                    showTransientBanner("⚡ Зарядка подключена", "Питание от сети", null)
                 }
                 Intent.ACTION_POWER_DISCONNECTED -> {
                     updateBatteryBadge()
@@ -97,11 +129,28 @@ class AuraOverlayService : Service() {
             return START_NOT_STICKY
         }
         syncOverlays(cfg)
+
+        when (intent?.action) {
+            ACTION_NOTIF_POSTED -> {
+                val pkg = intent.getStringExtra("pkg")
+                val app = intent.getStringExtra("app").orEmpty()
+                val title = intent.getStringExtra("title").orEmpty()
+                val text = intent.getStringExtra("text").orEmpty()
+                val header = if (title.isNotEmpty()) "$app • $title" else app
+                showTransientBanner(header, text.ifEmpty { "Новое уведомление" }, pkg)
+            }
+            ACTION_MEDIA_UPDATE -> {
+                currentTrackTitle = intent.getStringExtra("title").orEmpty()
+                currentTrackArtist = intent.getStringExtra("text").orEmpty()
+                refreshMusicVisualState()
+            }
+        }
         return START_STICKY
     }
 
     override fun onDestroy() {
         mainHandler.removeCallbacks(autoCollapseRunnable)
+        stopEqAnimation()
         try { unregisterReceiver(screenAndPowerReceiver) } catch (_: Exception) {}
         removeIsland()
         removeHomeBar()
@@ -132,7 +181,7 @@ class AuraOverlayService : Service() {
 
         val notif = Notification.Builder(this, channelId)
             .setContentTitle("AuraOS активен")
-            .setContentText("Островок Gemini и панель iOS")
+            .setContentText("Dynamic Island (Gemini) и панель iOS")
             .setSmallIcon(R.drawable.ic_gemini_sparkle)
             .setContentIntent(openApp)
             .setOngoing(true)
@@ -146,7 +195,9 @@ class AuraOverlayService : Service() {
             if (islandRoot == null) createIsland()
             islandRoot?.visibility = View.VISIBLE
             updateBatteryBadge()
+            refreshMusicVisualState()
         } else {
+            stopEqAnimation()
             removeIsland()
         }
 
@@ -163,65 +214,121 @@ class AuraOverlayService : Service() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundResource(R.drawable.bg_island_capsule)
-            elevation = dp(12).toFloat()
+            elevation = dp(14).toFloat()
             clipChildren = true
         }
 
-        // Collapsed compact pill around Infinix Note 30 Pro punch-hole
+        // Collapsed compact pill around Infinix Note 30 Pro center punch-hole
         val collapsed = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(6), dp(12), dp(6))
-            layoutParams = LinearLayout.LayoutParams(dp(132), dp(30))
+            layoutParams = LinearLayout.LayoutParams(dp(144), dp(32))
         }
 
         val icon = ImageView(this).apply {
             setImageResource(R.drawable.ic_gemini_sparkle)
-            layoutParams = LinearLayout.LayoutParams(dp(15), dp(15))
+            layoutParams = LinearLayout.LayoutParams(dp(16), dp(16))
         }
         val spacer = View(this).apply {
             layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
         }
+
+        // Animated mini equalizer bars (shown when music plays)
+        val eqBox = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            setPadding(0, 0, dp(4), 0)
+        }
+        val barColors = arrayOf("#FA586A", "#8AB4F8", "#30D158", "#FF9F0A")
+        val bars = barColors.map { hex ->
+            View(this).apply {
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor(hex))
+                    cornerRadius = dp(2).toFloat()
+                }
+                layoutParams = LinearLayout.LayoutParams(dp(2.5f), dp(10)).apply {
+                    marginStart = dp(2)
+                }
+            }.also { eqBox.addView(it) }
+        }
+        eqContainer = eqBox
+        eqBars = bars
+
         val statusTxt = TextView(this).apply {
             text = "86%"
-            setTextColor(Color.parseColor("#D9FFFFFF"))
+            setTextColor(Color.parseColor("#E5FFFFFF"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            typeface = Typeface.DEFAULT_BOLD
         }
+
         collapsed.addView(icon)
         collapsed.addView(spacer)
+        collapsed.addView(eqBox)
         collapsed.addView(statusTxt)
         collapsedStatusText = statusTxt
 
-        // Expanded Gemini Island panel
+        // Expanded Dynamic Island panel
         val expanded = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(14))
             visibility = View.GONE
-            layoutParams = LinearLayout.LayoutParams(dp(320), LinearLayout.LayoutParams.WRAP_CONTENT)
+            layoutParams = LinearLayout.LayoutParams(dp(332), LinearLayout.LayoutParams.WRAP_CONTENT)
         }
 
         val headerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setOnClickListener {
+                val pkg = lastNotifPkg
+                if (!pkg.isNullOrBlank()) {
+                    setExpanded(false)
+                    try {
+                        packageManager.getLaunchIntentForPackage(pkg)?.let {
+                            it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            startActivity(it)
+                        }
+                    } catch (_: Exception) {}
+                }
+            }
         }
         val expIcon = ImageView(this).apply {
             setImageResource(R.drawable.ic_gemini_sparkle)
-            layoutParams = LinearLayout.LayoutParams(dp(20), dp(20))
+            layoutParams = LinearLayout.LayoutParams(dp(26), dp(26))
+        }
+        expandedIconView = expIcon
+
+        val textCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), 0, dp(8), 0)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         val titleTxt = TextView(this).apply {
             text = "Gemini • Островок"
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setPadding(dp(8), 0, dp(8), 0)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+            typeface = Typeface.DEFAULT_BOLD
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
         }
+        val subTxt = TextView(this).apply {
+            text = "Нажми «Спросить Gemini»"
+            setTextColor(Color.parseColor("#A6FFFFFF"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        textCol.addView(titleTxt)
+        textCol.addView(subTxt)
+        expandedTitleText = titleTxt
+        expandedSubText = subTxt
+
         val expBat = TextView(this).apply {
             text = "86%"
             setTextColor(Color.parseColor("#30D158"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            typeface = Typeface.DEFAULT_BOLD
             setPadding(0, 0, dp(10), 0)
         }
         expandedBatteryText = expBat
@@ -229,26 +336,50 @@ class AuraOverlayService : Service() {
         val closeBtn = TextView(this).apply {
             text = "✕"
             setTextColor(Color.parseColor("#99FFFFFF"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             setPadding(dp(6), dp(2), dp(6), dp(2))
-            setOnClickListener { setExpanded(false) }
+            setOnClickListener {
+                it.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                setExpanded(false)
+            }
         }
         headerRow.addView(expIcon)
-        headerRow.addView(titleTxt)
+        headerRow.addView(textCol)
         headerRow.addView(expBat)
         headerRow.addView(closeBtn)
+
+        // Optional Media Controls row (visible when music is active or track loaded)
+        val mediaRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+            setPadding(0, dp(10), 0, 0)
+        }
+        mediaRow.addView(makePillButton("⏮") {
+            it.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+            AuraNotificationListener.sendMediaAction(this, 1)
+        }.apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(8) })
+        mediaRow.addView(makePillButton("⏯ Пауза / Пуск") {
+            it.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+            AuraNotificationListener.sendMediaAction(this, 2)
+        }.apply { (layoutParams as LinearLayout.LayoutParams).apply { weight = 1.6f; marginEnd = dp(8) } })
+        mediaRow.addView(makePillButton("⏭") {
+            it.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+            AuraNotificationListener.sendMediaAction(this, 3)
+        })
+        mediaControlsRow = mediaRow
 
         val actionsRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(12), 0, 0)
+            setPadding(0, dp(10), 0, 0)
         }
 
         val askGeminiBtn = TextView(this).apply {
             text = "✦ Спросить Gemini"
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setBackgroundResource(R.drawable.bg_gemini_pill)
             setPadding(dp(12), dp(9), dp(12), dp(9))
@@ -256,18 +387,22 @@ class AuraOverlayService : Service() {
                 marginEnd = dp(8)
             }
             setOnClickListener {
+                it.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
                 setExpanded(false)
                 launchGemini()
             }
         }
 
         val voiceBtn = makePillButton("Голос") {
+            it.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
             setExpanded(false)
             launchVoiceAssistant()
+        }.apply {
+            (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(8)
         }
-        (voiceBtn.layoutParams as LinearLayout.LayoutParams).marginEnd = dp(8)
 
         val torch = makePillButton("Фонарь") {
+            it.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
             toggleTorch()
         }
         torchBtn = torch
@@ -277,13 +412,28 @@ class AuraOverlayService : Service() {
         actionsRow.addView(torch)
 
         expanded.addView(headerRow)
+        expanded.addView(mediaRow)
         expanded.addView(actionsRow)
 
         root.addView(collapsed)
         root.addView(expanded)
 
-        collapsed.setOnClickListener { setExpanded(true) }
+        collapsed.setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+            lastNotifPkg = null
+            if (currentTrackTitle.isNotEmpty()) {
+                expandedTitleText?.text = currentTrackTitle
+                expandedSubText?.text = currentTrackArtist.ifEmpty { "Сейчас играет" }
+            } else {
+                expandedTitleText?.text = "Gemini • Островок"
+                expandedSubText?.text = "Нажми «Спросить Gemini»"
+            }
+            expandedIconView?.setImageResource(R.drawable.ic_gemini_sparkle)
+            refreshMusicVisualState()
+            setExpanded(true)
+        }
         collapsed.setOnLongClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             launchGemini()
             true
         }
@@ -306,7 +456,7 @@ class AuraOverlayService : Service() {
         }
 
         root.setOnTouchListener { _, event ->
-            if (isExpanded && event.action == android.view.MotionEvent.ACTION_OUTSIDE) {
+            if (isExpanded && event.action == MotionEvent.ACTION_OUTSIDE) {
                 setExpanded(false)
             }
             false
@@ -318,7 +468,7 @@ class AuraOverlayService : Service() {
         islandExpanded = expanded
     }
 
-    private fun makePillButton(label: String, onClick: () -> Unit): TextView {
+    private fun makePillButton(label: String, onClick: (View) -> Unit): TextView {
         val bg = GradientDrawable().apply {
             setColor(Color.parseColor("#26FFFFFF"))
             cornerRadius = dp(18).toFloat()
@@ -327,27 +477,83 @@ class AuraOverlayService : Service() {
             text = label
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             background = bg
             setPadding(dp(10), dp(9), dp(10), dp(9))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            setOnClickListener { onClick() }
+            setOnClickListener { onClick(it) }
         }
     }
 
-    private fun setExpanded(expand: Boolean) {
+    private fun setExpanded(expand: Boolean, animate: Boolean = true) {
         mainHandler.removeCallbacks(autoCollapseRunnable)
+        val root = islandRoot
+        if (animate && root != null) {
+            val trans = AutoTransition().apply {
+                duration = 280
+                interpolator = OvershootInterpolator(0.85f)
+            }
+            TransitionManager.beginDelayedTransition(root, trans)
+        }
         isExpanded = expand
         islandCollapsed?.visibility = if (expand) View.GONE else View.VISIBLE
         islandExpanded?.visibility = if (expand) View.VISIBLE else View.GONE
         if (expand) {
             updateBatteryBadge()
-            mainHandler.postDelayed(autoCollapseRunnable, 10000)
+            mainHandler.postDelayed(autoCollapseRunnable, 9000)
         }
     }
 
-    private fun updateBatteryBadge(forceBanner: String? = null) {
+    private fun showTransientBanner(title: String, sub: String, pkg: String?) {
+        if (islandRoot == null) return
+        lastNotifPkg = pkg
+        expandedTitleText?.text = title
+        expandedSubText?.text = sub
+        if (!pkg.isNullOrBlank()) {
+            val bmp = AppHelper.loadSquircleIcon(this, pkg, "", WidgetPrefs.load(this).iconPack, 64)
+            if (bmp != null) expandedIconView?.setImageBitmap(bmp)
+            else expandedIconView?.setImageResource(R.drawable.ic_gemini_sparkle)
+        } else {
+            expandedIconView?.setImageResource(R.drawable.ic_gemini_sparkle)
+        }
+        setExpanded(true, animate = true)
+        mainHandler.removeCallbacks(autoCollapseRunnable)
+        mainHandler.postDelayed(autoCollapseRunnable, 3800)
+    }
+
+    private fun refreshMusicVisualState() {
+        val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val playing = am.isMusicActive && screenOn
+        eqContainer?.visibility = if (playing) View.VISIBLE else View.GONE
+        collapsedStatusText?.visibility = if (playing) View.GONE else View.VISIBLE
+        mediaControlsRow?.visibility = if (playing || currentTrackTitle.isNotEmpty()) View.VISIBLE else View.GONE
+
+        if (playing) startEqAnimation() else stopEqAnimation()
+    }
+
+    private fun startEqAnimation() {
+        if (eqAnimator != null) return
+        eqAnimator = ValueAnimator.ofFloat(0f, 6.283f).apply {
+            duration = 900
+            repeatCount = ValueAnimator.INFINITE
+            addUpdateListener { anim ->
+                val t = anim.animatedValue as Float
+                eqBars.forEachIndexed { idx, bar ->
+                    val scale = 0.45f + 0.55f * ((sin((t + idx * 1.3f).toDouble()).toFloat() + 1f) * 0.5f)
+                    bar.scaleY = scale
+                }
+            }
+            start()
+        }
+    }
+
+    private fun stopEqAnimation() {
+        eqAnimator?.cancel()
+        eqAnimator = null
+    }
+
+    private fun updateBatteryBadge() {
         val batIntent = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val level = batIntent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
         val scale = batIntent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
@@ -356,14 +562,8 @@ class AuraOverlayService : Service() {
         val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
             status == BatteryManager.BATTERY_STATUS_FULL
 
-        val compact = if (charging) "⚡$pct%" else "$pct%"
-        collapsedStatusText?.text = compact
-        expandedBatteryText?.text = if (forceBanner != null) "$forceBanner • $pct%" else "$pct%"
-        if (forceBanner != null && islandRoot != null) {
-            setExpanded(true)
-            mainHandler.removeCallbacks(autoCollapseRunnable)
-            mainHandler.postDelayed(autoCollapseRunnable, 3200)
-        }
+        collapsedStatusText?.text = if (charging) "⚡$pct%" else "$pct%"
+        expandedBatteryText?.text = if (charging) "⚡$pct%" else "$pct%"
     }
 
     private fun launchGemini() {
@@ -439,7 +639,7 @@ class AuraOverlayService : Service() {
         homeBarView = null
     }
 
-    private fun dp(value: Int): Int =
+    private fun dp(value: Number): Int =
         TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_DIP,
             value.toFloat(),

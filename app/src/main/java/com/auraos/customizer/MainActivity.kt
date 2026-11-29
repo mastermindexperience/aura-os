@@ -129,6 +129,16 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
+        fun hasNotificationAccess(): Boolean = AuraNotificationListener.isEnabled(this@MainActivity)
+
+        @JavascriptInterface
+        fun requestNotificationAccess() {
+            runOnUiThread {
+                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        }
+
+        @JavascriptInterface
         fun getAppVersion(): String = UpdateManager.getCurrentVersion(this@MainActivity)
 
         @JavascriptInterface

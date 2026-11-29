@@ -67,6 +67,17 @@
                 android:value="AuraOS Dynamic Island and iOS Home Indicator overlay" />
         </service>
 
+        <!-- Event-driven Notification & Media bridge for Dynamic Island (zero polling) -->
+        <service
+            android:name=".AuraNotificationListener"
+            android:exported="true"
+            android:label="AuraOS Dynamic Island"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
         <!-- 2x2 iOS Clock Widget -->
         <receiver
             android:name=".ClockWidgetProvider"
