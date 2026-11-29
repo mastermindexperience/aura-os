@@ -1,10 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="120dp"
-    android:height="120dp"
-    android:viewportWidth="120"
-    android:viewportHeight="120">
-    <!-- Iconic Apple Clock Orange second hand with counterweight -->
-    <path android:strokeColor="#FFFF9F0A" android:strokeWidth="1.6" android:strokeLineCap="round" android:pathData="M60,72 L60,12" />
-    <path android:fillColor="#FFFF9F0A" android:pathData="M57.5,60 A2.5,2.5 0 1,1 62.5,60 A2.5,2.5 0 1,1 57.5,60 Z" />
+    android:width="156dp"
+    android:height="156dp"
+    android:viewportWidth="156"
+    android:viewportHeight="156">
+    <path android:strokeColor="#FFFF9500" android:strokeWidth="2.0" android:strokeLineCap="round" android:pathData="M78,94 L78,12" />
+    <path android:fillColor="#FFFF9500" android:pathData="M75,78 A3,3 0 1,1 81,78 A3,3 0 1,1 75,78 Z" />
 </vector>

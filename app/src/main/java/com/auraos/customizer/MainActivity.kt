@@ -2,6 +2,7 @@ package com.auraos.customizer
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.role.RoleManager
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.ContentValues
@@ -161,6 +162,42 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun applyTweak(tweakId: String): String = RootBridge.applyTweak(tweakId)
+
+        @JavascriptInterface
+        fun setDefaultLauncher(): String {
+            if (RootBridge.hasRoot()) {
+                val res = RootBridge.applyTweak("set_default_launcher")
+                if (res.contains("\"ok\":true")) {
+                    runOnUiThread {
+                        startActivity(Intent(this@MainActivity, LauncherActivity::class.java))
+                    }
+                    return res
+                }
+            }
+            runOnUiThread {
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        val rm = getSystemService(RoleManager::class.java)
+                        if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_HOME) && !rm.isRoleHeld(RoleManager.ROLE_HOME)) {
+                            @Suppress("DEPRECATION")
+                            startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_HOME), 501)
+                            return@runOnUiThread
+                        }
+                    }
+                    startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+                } catch (_: Exception) {
+                    startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+                }
+            }
+            return "{\"ok\":true,\"message\":\"Выбери AuraOS в системном окне\"}"
+        }
+
+        @JavascriptInterface
+        fun openLauncherPreview() {
+            runOnUiThread {
+                startActivity(Intent(this@MainActivity, LauncherActivity::class.java))
+            }
+        }
 
         @JavascriptInterface
         fun exportMagiskModule(): String {

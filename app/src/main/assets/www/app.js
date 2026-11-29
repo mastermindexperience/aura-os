@@ -5,7 +5,7 @@
     widgetType: 'clock',
     theme: 'oled',
     accent: '#0A84FF',
-    clockStyle: 'digital',
+    clockStyle: 'analog',
     use24h: true,
     showBattery: true,
     note: 'Focus • Zero Drain Mode',
@@ -13,7 +13,8 @@
     homeBarEnabled: false,
     updateRepo: 'mastermindexperience/aura-os',
     dockTheme: 'glass_dark',
-    dockApps: []
+    dockApps: [],
+    iconPack: 'ios15'
   };
 
   const MOCK_APPS = [
@@ -115,6 +116,9 @@
     });
     document.querySelectorAll('#dock-theme-group [data-dock-theme]').forEach(btn => {
       btn.classList.toggle('is-active', btn.dataset.dockTheme === state.dockTheme);
+    });
+    document.querySelectorAll('#icon-pack-group [data-iconpack]').forEach(btn => {
+      btn.classList.toggle('is-active', btn.dataset.iconpack === state.iconPack);
     });
     document.querySelectorAll('#accent-group [data-color]').forEach(btn => {
       btn.classList.toggle('is-active', btn.dataset.color.toUpperCase() === state.accent.toUpperCase());
@@ -324,6 +328,38 @@
     if (!btn) return;
     state.dockTheme = btn.dataset.dockTheme;
     syncControlsFromState();
+  });
+
+  document.getElementById('icon-pack-group').addEventListener('click', e => {
+    const btn = e.target.closest('[data-iconpack]');
+    if (!btn) return;
+    state.iconPack = btn.dataset.iconpack;
+    syncControlsFromState();
+    saveState(false);
+    loadInstalledApps();
+    renderDockSlots();
+    showToast(state.iconPack === 'ios15' ? 'Включён пак иконок iOS 15' : 'Включены системные иконки');
+  });
+
+  document.getElementById('btn-set-launcher').addEventListener('click', () => {
+    if (hasBridge() && typeof window.AndroidBridge.setDefaultLauncher === 'function') {
+      try {
+        const res = JSON.parse(window.AndroidBridge.setDefaultLauncher());
+        showToast(res.message || 'Выбери AuraOS');
+      } catch (_) {
+        showToast('Открой Настройки → Приложения по умолчанию → Главный экран');
+      }
+    } else {
+      showToast('На телефоне назначит AuraOS лаунчером по умолчанию (через Root или системный диалог)');
+    }
+  });
+
+  document.getElementById('btn-preview-launcher').addEventListener('click', () => {
+    if (hasBridge() && typeof window.AndroidBridge.openLauncherPreview === 'function') {
+      window.AndroidBridge.openLauncherPreview();
+    } else {
+      showToast('Открывает рабочий стол iOS 15 прямо на телефоне');
+    }
   });
 
   // App Picker for iOS Dock

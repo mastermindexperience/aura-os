@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="120dp"
-    android:height="120dp"
-    android:viewportWidth="120"
-    android:viewportHeight="120">
-    <!-- Thin stem + rounded pill hour hand (pointing 12 o'clock) -->
-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="2.2" android:strokeLineCap="round" android:pathData="M60,60 L60,48" />
-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="4.8" android:strokeLineCap="round" android:pathData="M60,48 L60,29" />
-    <path android:fillColor="#FFFFFFFF" android:pathData="M56.5,60 A3.5,3.5 0 1,1 63.5,60 A3.5,3.5 0 1,1 56.5,60 Z" />
+    android:width="156dp"
+    android:height="156dp"
+    android:viewportWidth="156"
+    android:viewportHeight="156">
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="2.6" android:strokeLineCap="round" android:pathData="M78,78 L78,62" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="6.0" android:strokeLineCap="round" android:pathData="M78,62 L78,36" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M73.5,78 A4.5,4.5 0 1,1 82.5,78 A4.5,4.5 0 1,1 73.5,78 Z" />
 </vector>

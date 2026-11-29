@@ -358,8 +358,8 @@ html[data-ui-theme="dark"] {
 
   .analog-face {
     position: relative;
-    inline-size: 106px;
-    block-size: 106px;
+    inline-size: 136px;
+    block-size: 136px;
     border-radius: 50%;
     border: 2px solid color-mix(in srgb, currentColor 22%, transparent);
     background: color-mix(in srgb, currentColor 6%, transparent);
@@ -374,24 +374,24 @@ html[data-ui-theme="dark"] {
   }
 
   .hour-hand {
-    inline-size: 4px;
-    block-size: 28px;
-    margin-inline-start: -2px;
+    inline-size: 5px;
+    block-size: 38px;
+    margin-inline-start: -2.5px;
     background: currentColor;
   }
 
   .min-hand {
-    inline-size: 3px;
-    block-size: 39px;
-    margin-inline-start: -1.5px;
+    inline-size: 3.5px;
+    block-size: 54px;
+    margin-inline-start: -1.75px;
     background: currentColor;
   }
 
   .sec-hand {
-    inline-size: 1.5px;
-    block-size: 42px;
-    margin-inline-start: -0.75px;
-    background: #FF9F0A;
+    inline-size: 1.8px;
+    block-size: 58px;
+    margin-inline-start: -0.9px;
+    background: #FF9500;
   }
 
   .center-pin {

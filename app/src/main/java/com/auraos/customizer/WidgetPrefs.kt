@@ -8,7 +8,7 @@ data class WidgetConfig(
     val widgetType: String = "clock",
     val theme: String = "oled",
     val accent: String = "#0A84FF",
-    val clockStyle: String = "digital",
+    val clockStyle: String = "analog",
     val use24h: Boolean = true,
     val showBattery: Boolean = true,
     val note: String = "Focus • Zero Drain Mode",
@@ -16,7 +16,8 @@ data class WidgetConfig(
     val homeBarEnabled: Boolean = false,
     val updateRepo: String = "mastermindexperience/aura-os",
     val dockTheme: String = "glass_dark",
-    val dockApps: List<String> = emptyList()
+    val dockApps: List<String> = emptyList(),
+    val iconPack: String = "ios15"
 ) {
     fun toJson(): String = JSONObject().apply {
         put("widgetType", widgetType)
@@ -31,6 +32,7 @@ data class WidgetConfig(
         put("updateRepo", updateRepo)
         put("dockTheme", dockTheme)
         put("dockApps", JSONArray(dockApps))
+        put("iconPack", iconPack)
     }.toString()
 
     companion object {
@@ -50,7 +52,7 @@ data class WidgetConfig(
                     widgetType = j.optString("widgetType", "clock"),
                     theme = j.optString("theme", "oled"),
                     accent = j.optString("accent", "#0A84FF"),
-                    clockStyle = j.optString("clockStyle", "digital"),
+                    clockStyle = j.optString("clockStyle", "analog"),
                     use24h = j.optBoolean("use24h", true),
                     showBattery = j.optBoolean("showBattery", true),
                     note = j.optString("note", "Focus • Zero Drain Mode"),
@@ -58,7 +60,8 @@ data class WidgetConfig(
                     homeBarEnabled = j.optBoolean("homeBarEnabled", false),
                     updateRepo = j.optString("updateRepo", "mastermindexperience/aura-os"),
                     dockTheme = j.optString("dockTheme", "glass_dark"),
-                    dockApps = apps
+                    dockApps = apps,
+                    iconPack = j.optString("iconPack", "ios15")
                 )
             } catch (_: Exception) {
                 WidgetConfig()
@@ -87,6 +90,7 @@ object WidgetPrefs {
             .edit()
             .putString(KEY_CONFIG, parsed.toJson())
             .apply()
+        AppHelper.clearCache()
         return parsed
     }
 }

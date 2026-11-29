@@ -1,24 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="120dp"
-    android:height="120dp"
-    android:viewportWidth="120"
-    android:viewportHeight="120">
+    android:width="156dp"
+    android:height="156dp"
+    android:viewportWidth="156"
+    android:viewportHeight="156">
+    <!-- Full-bleed iOS 15 light watch dial -->
     <path
-        android:fillColor="#0D000000"
-        android:strokeColor="#26000000"
-        android:strokeWidth="1.5"
-        android:pathData="M60,4 A56,56 0 1,1 59.99,4 Z" />
-    <path android:strokeColor="#FF111113" android:strokeWidth="2.4" android:strokeLineCap="round" android:pathData="M60,10 L60,18" />
-    <path android:strokeColor="#FF111113" android:strokeWidth="2.4" android:strokeLineCap="round" android:pathData="M110,60 L102,60" />
-    <path android:strokeColor="#FF111113" android:strokeWidth="2.4" android:strokeLineCap="round" android:pathData="M60,110 L60,102" />
-    <path android:strokeColor="#FF111113" android:strokeWidth="2.4" android:strokeLineCap="round" android:pathData="M10,60 L18,60" />
-    <path android:strokeColor="#66111113" android:strokeWidth="1.5" android:strokeLineCap="round" android:pathData="M85,16.7 L82,21.9" />
-    <path android:strokeColor="#66111113" android:strokeWidth="1.5" android:strokeLineCap="round" android:pathData="M103.3,35 L98.1,38" />
-    <path android:strokeColor="#66111113" android:strokeWidth="1.5" android:strokeLineCap="round" android:pathData="M103.3,85 L98.1,82" />
-    <path android:strokeColor="#66111113" android:strokeWidth="1.5" android:strokeLineCap="round" android:pathData="M85,103.3 L82,98.1" />
-    <path android:strokeColor="#66111113" android:strokeWidth="1.5" android:strokeLineCap="round" android:pathData="M35,103.3 L38,98.1" />
-    <path android:strokeColor="#66111113" android:strokeWidth="1.5" android:strokeLineCap="round" android:pathData="M16.7,85 L21.9,82" />
-    <path android:strokeColor="#66111113" android:strokeWidth="1.5" android:strokeLineCap="round" android:pathData="M16.7,35 L21.9,38" />
-    <path android:strokeColor="#66111113" android:strokeWidth="1.5" android:strokeLineCap="round" android:pathData="M35,16.7 L38,21.9" />
+        android:fillColor="#FFF2F2F7"
+        android:pathData="M78,4 A74,74 0 1,1 77.99,4 Z" />
+    <path android:strokeColor="#FF111113" android:strokeWidth="2.8" android:strokeLineCap="round" android:pathData="M78,10 L78,18" />
+    <path android:strokeColor="#FF111113" android:strokeWidth="2.8" android:strokeLineCap="round" android:pathData="M146,78 L138,78" />
+    <path android:strokeColor="#FF111113" android:strokeWidth="2.8" android:strokeLineCap="round" android:pathData="M78,146 L78,138" />
+    <path android:strokeColor="#FF111113" android:strokeWidth="2.8" android:strokeLineCap="round" android:pathData="M10,78 L18,78" />
+
+    <path android:strokeColor="#80111113" android:strokeWidth="2.0" android:strokeLineCap="round" android:pathData="M112,19.1 L108,26.0" />
+    <path android:strokeColor="#80111113" android:strokeWidth="2.0" android:strokeLineCap="round" android:pathData="M136.9,44 L130.0,48" />
+    <path android:strokeColor="#80111113" android:strokeWidth="2.0" android:strokeLineCap="round" android:pathData="M136.9,112 L130.0,108" />
+    <path android:strokeColor="#80111113" android:strokeWidth="2.0" android:strokeLineCap="round" android:pathData="M112,136.9 L108,130.0" />
+    <path android:strokeColor="#80111113" android:strokeWidth="2.0" android:strokeLineCap="round" android:pathData="M44,136.9 L48,130.0" />
+    <path android:strokeColor="#80111113" android:strokeWidth="2.0" android:strokeLineCap="round" android:pathData="M19.1,112 L26.0,108" />
+    <path android:strokeColor="#80111113" android:strokeWidth="2.0" android:strokeLineCap="round" android:pathData="M19.1,44 L26.0,48" />
+    <path android:strokeColor="#80111113" android:strokeWidth="2.0" android:strokeLineCap="round" android:pathData="M44,19.1 L48,26.0" />
+
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#1A000000"
+        android:strokeWidth="1"
+        android:pathData="M78,24 A54,54 0 1,1 77.99,24 Z" />
 </vector>

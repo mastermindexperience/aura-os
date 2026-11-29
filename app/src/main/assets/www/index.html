@@ -206,6 +206,24 @@
       <!-- TAB 2: iOS SYSTEM TWEAKS (ROOT / INFINITY X) -->
       <section role="tabpanel" id="panel-tweaks" aria-labelledby="tab-tweaks" class="tab-panel" hidden>
         <div class="card">
+          <h2 class="card-title">Лаунчер iOS 15 и Иконки</h2>
+          <p class="muted-text">Нативный рабочий стол на 120 Гц (~15 МБ ОЗУ): Today View с виджетами, живые обои, Док iOS, App Library и Пункт управления.</p>
+
+          <div class="control-row">
+            <span class="control-label">Стиль иконок</span>
+            <div class="pill-row" id="icon-pack-group">
+              <button type="button" class="pill-opt is-active" data-iconpack="ios15">iOS 15 Пак (вектор)</button>
+              <button type="button" class="pill-opt" data-iconpack="system">Системные в сквирклах</button>
+            </div>
+          </div>
+
+          <div class="stage-actions">
+            <button type="button" class="btn-primary" id="btn-set-launcher">Сделать лаунчером</button>
+            <button type="button" class="btn-small btn-ghost" id="btn-preview-launcher">Открыть сейчас</button>
+          </div>
+        </div>
+
+        <div class="card">
           <div class="card-header-row">
             <h2 class="card-title">Островок Gemini и Нижний бар</h2>
             <button type="button" class="chip-btn" id="btn-overlay-perm">Поверх окон</button>
@@ -343,7 +361,7 @@
         <div class="card">
           <div class="card-header-row">
             <h2 class="card-title">Обновление (GitHub Releases)</h2>
-            <span class="pill" id="app-ver-pill">v1.2.0</span>
+            <span class="pill" id="app-ver-pill">v1.3.0</span>
           </div>
           <p class="muted-text">Без фоновой слежки — проверка запускается только по кнопке. При наличии Root обновление ставится в один клик поверх старой версии.</p>
 

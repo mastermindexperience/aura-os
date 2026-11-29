@@ -36,6 +36,8 @@ object RootBridge {
                 "settings put system peak_refresh_rate 120.0 && settings put system min_refresh_rate 120.0"
             "hz_auto" ->
                 "settings put system peak_refresh_rate 120.0 && settings put system min_refresh_rate 60.0"
+            "set_default_launcher" ->
+                "cmd role add-role-holder android.app.role.HOME com.auraos.customizer 2>/dev/null || cmd package set-home-activity com.auraos.customizer/.LauncherActivity"
             "reset_all" ->
                 "settings put global window_animation_scale 1.0 && settings put global transition_animation_scale 1.0 && settings put global animator_duration_scale 1.0 && settings delete secure icon_blacklist && settings put system navigation_bar_hint 1 2>/dev/null; settings put system gesture_navbar_length_mode 1 2>/dev/null; true"
             else -> return resultJson(false, "Неизвестный твик: $tweakId")
@@ -63,6 +65,7 @@ object RootBridge {
                     "hide_sys_pill" -> "Скрытие штатной полоски отправлено — включи iOS Home Bar ниже"
                     "hz_120" -> "Зафиксировано 120 Гц"
                     "hz_auto" -> "Включена адаптивная частота 60–120 Гц"
+                    "set_default_launcher" -> "AuraOS назначен лаунчером по умолчанию!"
                     "reset_all" -> "Системные твики сброшены"
                     else -> "Готово"
                 }

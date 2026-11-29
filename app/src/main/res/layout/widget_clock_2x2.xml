@@ -68,19 +68,20 @@
             android:ellipsize="end" />
     </LinearLayout>
 
-    <!-- Analog iPhone Clock (moving second hand on Android 12+) -->
+    <!-- Analog iPhone Clock (full-bleed edge-to-edge dial, moving second hand) -->
     <LinearLayout
         android:id="@+id/clock_analog_wrap"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
         android:gravity="center"
+        android:padding="2dp"
         android:visibility="gone">
 
         <AnalogClock
             android:id="@+id/ac_clock_analog_dark"
-            android:layout_width="112dp"
-            android:layout_height="112dp"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
             android:dial="@drawable/ios_clock_dial_dark"
             android:hand_hour="@drawable/ios_clock_hand_hour_dark"
             android:hand_minute="@drawable/ios_clock_hand_min_dark"
@@ -88,8 +89,8 @@
 
         <AnalogClock
             android:id="@+id/ac_clock_analog_light"
-            android:layout_width="112dp"
-            android:layout_height="112dp"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
             android:visibility="gone"
             android:dial="@drawable/ios_clock_dial_light"
             android:hand_hour="@drawable/ios_clock_hand_hour_light"

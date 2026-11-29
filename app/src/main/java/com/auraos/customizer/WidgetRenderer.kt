@@ -201,7 +201,11 @@ object WidgetRenderer {
                 continue
             }
             rv.setViewVisibility(slotIds[i], View.VISIBLE)
-            val bmp = AppHelper.loadSquircleIcon(context, pkg, 96)
+            val appLabel = try {
+                val ai = context.packageManager.getApplicationInfo(pkg, 0)
+                context.packageManager.getApplicationLabel(ai).toString()
+            } catch (_: Exception) { "" }
+            val bmp = AppHelper.loadSquircleIcon(context, pkg, appLabel, cfg.iconPack, 96)
             if (bmp != null) {
                 rv.setImageViewBitmap(iconIds[i], bmp)
             } else {

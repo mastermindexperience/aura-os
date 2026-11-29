@@ -10,36 +10,59 @@ import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.util.Base64
+import android.util.LruCache
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 
+data class LauncherAppInfo(
+    val pkg: String,
+    val label: String,
+    val category: String
+)
+
 object AppHelper {
 
-    fun getInstalledLauncherAppsJson(context: Context): String {
+    private val iconCache = object : LruCache<String, Bitmap>(6 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+    }
+
+    fun clearCache() {
+        iconCache.evictAll()
+    }
+
+    fun getLauncherApps(context: Context): List<LauncherAppInfo> {
         val pm = context.packageManager
         val mainIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val resolved = pm.queryIntentActivities(mainIntent, 0)
+        return pm.queryIntentActivities(mainIntent, 0)
             .distinctBy { it.activityInfo.packageName }
-            .sortedBy { it.loadLabel(pm).toString().lowercase() }
+            .filter { it.activityInfo.packageName != context.packageName }
+            .map { ri ->
+                val pkg = ri.activityInfo.packageName
+                val label = ri.loadLabel(pm).toString()
+                LauncherAppInfo(pkg, label, categorize(pkg, label))
+            }
+            .sortedBy { it.label.lowercase() }
+    }
 
+    fun getInstalledLauncherAppsJson(context: Context): String {
+        val cfg = WidgetPrefs.load(context)
+        val apps = getLauncherApps(context)
         val arr = JSONArray()
-        for (ri in resolved) {
-            val pkg = ri.activityInfo.packageName
-            if (pkg == context.packageName) continue
-            val label = ri.loadLabel(pm).toString()
+        for (app in apps) {
             val iconB64 = try {
-                val bmp = drawableToSquircleBitmap(ri.loadIcon(pm), 72)
-                val out = ByteArrayOutputStream()
-                bmp.compress(Bitmap.CompressFormat.PNG, 85, out)
-                bmp.recycle()
-                "data:image/png;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+                val bmp = loadSquircleIcon(context, app.pkg, app.label, cfg.iconPack, 72)
+                if (bmp != null) {
+                    val out = ByteArrayOutputStream()
+                    bmp.compress(Bitmap.CompressFormat.PNG, 85, out)
+                    "data:image/png;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+                } else ""
             } catch (_: Exception) {
                 ""
             }
             arr.put(JSONObject().apply {
-                put("pkg", pkg)
-                put("label", label)
+                put("pkg", app.pkg)
+                put("label", app.label)
                 put("icon", iconB64)
             })
         }
@@ -47,20 +70,13 @@ object AppHelper {
     }
 
     fun resolveDefaultDockApps(context: Context): List<String> {
-        val pm = context.packageManager
-        val mainIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val installed = pm.queryIntentActivities(mainIntent, 0)
-            .map { it.activityInfo.packageName }
-            .filter { it != context.packageName }
-            .distinct()
-
+        val installed = getLauncherApps(context).map { it.pkg }
         val preferred = listOf(
             listOf("com.google.android.dialer", "com.android.dialer", "com.android.contacts"),
             listOf("org.telegram.messenger", "com.google.android.apps.messaging", "com.android.mms", "com.whatsapp"),
             listOf("com.android.chrome", "com.brave.browser", "org.mozilla.firefox", "com.google.android.googlequicksearchbox"),
             listOf("com.android.camera2", "com.mediatek.camera", "com.transsion.camera", "com.google.android.GoogleCamera", "com.android.camera")
         )
-
         val picked = mutableListOf<String>()
         for (group in preferred) {
             val match = group.firstOrNull { it in installed }
@@ -73,12 +89,39 @@ object AppHelper {
         return picked.take(4)
     }
 
-    fun loadSquircleIcon(context: Context, pkg: String, sizePx: Int = 96): Bitmap? {
-        return try {
-            val drawable = context.packageManager.getApplicationIcon(pkg)
-            drawableToSquircleBitmap(drawable, sizePx)
+    fun loadSquircleIcon(
+        context: Context,
+        pkg: String,
+        label: String = "",
+        iconPack: String = "ios15",
+        sizePx: Int = 96
+    ): Bitmap? {
+        val cacheKey = "$iconPack:$sizePx:$pkg"
+        iconCache.get(cacheKey)?.let { if (!it.isRecycled) return it }
+
+        val bmp = try {
+            if (iconPack == "ios15") {
+                IosIconPack.renderIfMatched(pkg, label, sizePx)
+                    ?: drawableToSquircleBitmap(context.packageManager.getApplicationIcon(pkg), sizePx)
+            } else {
+                drawableToSquircleBitmap(context.packageManager.getApplicationIcon(pkg), sizePx)
+            }
         } catch (_: Exception) {
             null
+        }
+        if (bmp != null) {
+            iconCache.put(cacheKey, bmp)
+        }
+        return bmp
+    }
+
+    private fun categorize(pkg: String, label: String): String {
+        val s = "$pkg $label".lowercase()
+        return when {
+            s.contains("telegram") || s.contains("whatsapp") || s.contains("discord") || s.contains("vk") || s.contains("instagram") || s.contains("dialer") || s.contains("messaging") -> "Социальные"
+            s.contains("chrome") || s.contains("browser") || s.contains("youtube") || s.contains("music") || s.contains("spotify") || s.contains("camera") || s.contains("photos") || s.contains("gallery") -> "Медиа и веб"
+            s.contains("settings") || s.contains("magisk") || s.contains("kernelsu") || s.contains("files") || s.contains("clock") || s.contains("calc") || s.contains("calendar") || s.contains("gemini") || s.contains("bard") -> "Утилиты"
+            else -> "Прочее"
         }
     }
 
