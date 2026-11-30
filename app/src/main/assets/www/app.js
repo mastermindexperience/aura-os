@@ -773,7 +773,64 @@
     else stopTicker();
   });
 
+  // AI Mentor / Phone-to-AI Dialog
+  const aiDialog = document.getElementById('ai-dialog');
+  const aiKeyInput = document.getElementById('ai-api-key');
+  const aiPromptInput = document.getElementById('ai-prompt-input');
+  const aiRespBox = document.getElementById('ai-response-box');
+  aiKeyInput.value = localStorage.getItem('aura_gemini_key') || '';
+
+  window.openAuraAiDialog = function () {
+    if (aiDialog && !aiDialog.open) aiDialog.showModal();
+  };
+
+  document.getElementById('btn-open-ai-mentor').addEventListener('click', window.openAuraAiDialog);
+
+  document.getElementById('btn-ai-send').addEventListener('click', () => {
+    const key = aiKeyInput.value.trim();
+    localStorage.setItem('aura_gemini_key', key);
+    const prompt = aiPromptInput.value.trim();
+    if (!prompt) {
+      aiRespBox.textContent = 'Напиши вопрос в поле выше.';
+      return;
+    }
+    if (!hasBridge() || typeof window.AndroidBridge.askAiMentor !== 'function') {
+      aiRespBox.textContent = 'На телефоне отправит запрос напрямую в Gemini 2.5 Flash.';
+      return;
+    }
+    aiRespBox.textContent = 'Думаю…';
+    setTimeout(() => {
+      try {
+        const res = JSON.parse(window.AndroidBridge.askAiMentor(key, prompt));
+        aiRespBox.textContent = res.ok ? res.text : (res.message || 'Ошибка ответа');
+      } catch (_) {
+        aiRespBox.textContent = 'Ошибка обращения к ИИ';
+      }
+    }, 30);
+  });
+
+  document.getElementById('btn-ai-web').addEventListener('click', () => {
+    if (hasBridge() && typeof window.AndroidBridge.openExternalUrl === 'function') {
+      window.AndroidBridge.openExternalUrl('https://gemini.google.com');
+    } else {
+      window.open('https://gemini.google.com', '_blank');
+    }
+  });
+
+  document.getElementById('btn-ai-rdp').addEventListener('click', () => {
+    if (hasBridge() && typeof window.AndroidBridge.openExternalUrl === 'function') {
+      window.AndroidBridge.openExternalUrl('https://remotedesktop.google.com/access');
+    } else {
+      window.open('https://remotedesktop.google.com/access', '_blank');
+    }
+  });
+
   loadInitialState();
   syncControlsFromState();
   startTicker();
+  if (hasBridge() && typeof window.AndroidBridge.consumeInitialTab === 'function') {
+    if (window.AndroidBridge.consumeInitialTab() === 'ai') {
+      window.openAuraAiDialog();
+    }
+  }
 })();

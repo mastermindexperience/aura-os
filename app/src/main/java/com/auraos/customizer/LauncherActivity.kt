@@ -58,9 +58,26 @@ class LauncherActivity : Activity() {
     private lateinit var lockscreenOverlay: FrameLayout
 
     private var allApps: List<LauncherAppInfo> = emptyList()
+    private val liveClockViews = mutableListOf<ImageView>()
+    private var isForegroundResumed = false
     private var currentPage = 1 // 0 = Today View, 1 = Home iOS, 2..N-2 = Apps, N-1 = App Library
     private var torchOn = false
     private var lastConfigSig = ""
+
+    private val liveClockTick = object : Runnable {
+        override fun run() {
+            if (!isForegroundResumed) return
+            if (liveClockViews.isNotEmpty()) {
+                val bmp = IosIconPack.renderLiveClock(112)
+                for (iv in liveClockViews) {
+                    if (iv.isAttachedToWindow) {
+                        iv.setImageBitmap(bmp)
+                    }
+                }
+            }
+            uiHandler.postDelayed(this, 1000L)
+        }
+    }
 
     @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -149,12 +166,22 @@ class LauncherActivity : Activity() {
         rootFrame.addView(lockscreenOverlay)
 
         setContentView(rootFrame)
+        AppHelper.clearCache()
         reloadDesktop(force = true)
     }
 
     override fun onResume() {
         super.onResume()
+        isForegroundResumed = true
         reloadDesktop(force = false)
+        uiHandler.removeCallbacks(liveClockTick)
+        uiHandler.post(liveClockTick)
+    }
+
+    override fun onPause() {
+        isForegroundResumed = false
+        uiHandler.removeCallbacks(liveClockTick)
+        super.onPause()
     }
 
     @Deprecated("Deprecated in Java")
@@ -169,6 +196,8 @@ class LauncherActivity : Activity() {
     }
 
     override fun onDestroy() {
+        isForegroundResumed = false
+        uiHandler.removeCallbacks(liveClockTick)
         bgExecutor.shutdownNow()
         super.onDestroy()
     }
@@ -194,10 +223,15 @@ class LauncherActivity : Activity() {
             }
             uiHandler.post {
                 allApps = apps
+                liveClockViews.clear()
                 renderPages(cfg)
                 renderDock(cfg)
                 pager.jumpToPage(currentPage.coerceIn(0, (pager.childCount - 1).coerceAtLeast(0)))
                 updateDots()
+                if (isForegroundResumed) {
+                    uiHandler.removeCallbacks(liveClockTick)
+                    uiHandler.post(liveClockTick)
+                }
             }
         }
     }
@@ -261,6 +295,14 @@ class LauncherActivity : Activity() {
 
         col.addView(makeActionCard("🔒 Экран блокировки iOS", "Часы с глубиной, дата и быстрый фонарик/камера") {
             showLockscreen(true)
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(12)
+            }
+        })
+
+        col.addView(makeActionCard("✦ Связь с ИИ-Наставником", "Чат на телефоне (Gemini), Rust или удалённый вход на ПК") {
+            showAiConnectSheet()
         }.apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = dp(12)
@@ -388,8 +430,13 @@ class LauncherActivity : Activity() {
             val iv = ImageView(this).apply {
                 layoutParams = LinearLayout.LayoutParams(dp(58), dp(58))
                 scaleType = ImageView.ScaleType.FIT_CENTER
-                val bmp = AppHelper.loadSquircleIcon(this@LauncherActivity, app.pkg, app.label, cfg.iconPack, 112)
-                if (bmp != null) setImageBitmap(bmp)
+                if (cfg.iconPack == "ios15" && IosIconPack.isClockIcon(app.pkg, app.label)) {
+                    setImageBitmap(IosIconPack.renderLiveClock(112))
+                    liveClockViews.add(this)
+                } else {
+                    val bmp = AppHelper.loadSquircleIcon(this@LauncherActivity, app.pkg, app.label, cfg.iconPack, 112)
+                    if (bmp != null) setImageBitmap(bmp)
+                }
             }
 
             val tv = TextView(this).apply {
@@ -434,8 +481,13 @@ class LauncherActivity : Activity() {
             val iv = ImageView(this).apply {
                 layoutParams = FrameLayout.LayoutParams(dp(58), dp(58), Gravity.CENTER)
                 scaleType = ImageView.ScaleType.FIT_CENTER
-                val bmp = AppHelper.loadSquircleIcon(this@LauncherActivity, pkg, info?.label ?: "", cfg.iconPack, 112)
-                if (bmp != null) setImageBitmap(bmp)
+                if (cfg.iconPack == "ios15" && IosIconPack.isClockIcon(pkg, info?.label ?: "")) {
+                    setImageBitmap(IosIconPack.renderLiveClock(112))
+                    liveClockViews.add(this)
+                } else {
+                    val bmp = AppHelper.loadSquircleIcon(this@LauncherActivity, pkg, info?.label ?: "", cfg.iconPack, 112)
+                    if (bmp != null) setImageBitmap(bmp)
+                }
             }
             slot.addView(iv)
             dockContainer.addView(slot)
@@ -897,7 +949,7 @@ class LauncherActivity : Activity() {
         }
         val tools = listOf(
             Triple("🔦 Фонарь", "#FF9F0A") { toggleTorch() },
-            Triple("✦ Gemini", "#8E63F6") { showControlCenter(false); launchGemini() },
+            Triple("✦ ИИ-Связь", "#8E63F6") { showControlCenter(false); showAiConnectSheet() },
             Triple("📸 Скриншот", "#30D158") {
                 showControlCenter(false)
                 bgExecutor.execute { RootBridge.applyTweak("take_screenshot") }
@@ -1326,6 +1378,71 @@ class LauncherActivity : Activity() {
                 }
             }
         } catch (_: Exception) {}
+    }
+
+    private fun showAiConnectSheet() {
+        val backdrop = FrameLayout(this).apply {
+            setBackgroundColor(Color.parseColor("#99000000"))
+            isClickable = true
+        }
+        val dismiss = { rootFrame.removeView(backdrop) }
+        backdrop.setOnClickListener { dismiss() }
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_widget_liquid_glass)
+            setPadding(dp(18), dp(16), dp(18), dp(16))
+            layoutParams = FrameLayout.LayoutParams(dp(310), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER)
+            setOnClickListener { /* consume */ }
+        }
+
+        card.addView(TextView(this).apply {
+            text = "✦ Связь с ИИ и ПК"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+            typeface = Typeface.DEFAULT_BOLD
+        })
+        card.addView(TextView(this).apply {
+            text = "Когда ПК не рядом: встроенный Gemini-чат работает автономно 24/7. Для доступа к этому же ПК нажми Удалённый ПК."
+            setTextColor(Color.parseColor("#CCFFFFFF"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setPadding(0, dp(6), 0, dp(12))
+        })
+
+        val actions = listOf(
+            Triple("💬 Встроенный ИИ-чат (AuraOS)", "#0A84FF") {
+                dismiss()
+                startActivity(Intent(this, MainActivity::class.java).putExtra("open_tab", "ai"))
+            },
+            Triple("🦀 Открыть RustRush (ИИ + задачи)", "#F74C00") {
+                dismiss()
+                val rr = packageManager.getLaunchIntentForPackage("com.rustrush.app")
+                if (rr != null) startActivity(rr.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                else Toast.makeText(this, "Установи APK RustRush на телефон", Toast.LENGTH_SHORT).show()
+            },
+            Triple("✦ Открыть Google Gemini", "#7C5CFF") {
+                dismiss()
+                launchGemini()
+            },
+            Triple("🖥 Удалённый рабочий стол (ПК)", "#30D158") {
+                dismiss()
+                val rdp = packageManager.getLaunchIntentForPackage("com.google.chromeremotedesktop")
+                    ?: Intent(Intent.ACTION_VIEW, Uri.parse("https://remotedesktop.google.com/access")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                try { startActivity(rdp) } catch (_: Exception) {}
+            },
+            Triple("Закрыть", "#3A3A40") { dismiss() }
+        )
+
+        for ((label, col, act) in actions) {
+            card.addView(makeCcTile(label, col) { act() }.apply {
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)).apply {
+                    bottomMargin = dp(8)
+                }
+            })
+        }
+
+        backdrop.addView(card)
+        rootFrame.addView(backdrop, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
     }
 
     private fun launchGemini() {

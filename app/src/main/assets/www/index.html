@@ -222,7 +222,10 @@
             <button type="button" class="btn-primary" id="btn-set-launcher">Сделать лаунчером</button>
             <button type="button" class="btn-small btn-ghost" id="btn-preview-launcher">Открыть сейчас</button>
           </div>
-          <button type="button" class="btn-small btn-ghost" id="btn-hidden-apps">Скрытые приложения (0)</button>
+          <div class="stage-actions">
+            <button type="button" class="btn-small btn-ghost" id="btn-hidden-apps">Скрытые приложения (0)</button>
+            <button type="button" class="btn-small" id="btn-open-ai-mentor">✦ Связь с ИИ</button>
+          </div>
         </div>
 
         <div class="card">
@@ -329,7 +332,7 @@
         <div class="card">
           <h2 class="card-title">Рекомендации для Infinity X</h2>
           <ul class="clean-list">
-            <li>В <strong>Infinity Suite → Statusbar</strong> включи <em>Battery Style: iOS / Landscape</em> и <em>Clock Position: Left</em> — это даст настоящий верхний бар iPhone без лишних модулей.</li>
+            <li>В <strong>Infinity Suite → Строка состояния (Statusbar)</strong> включи <em>Стиль батареи: iOS / Горизонтальный (Landscape)</em> и <em>Положение часов: Слева</em> — это даст верхний бар как на iPhone.</li>
             <li>В <strong>Launcher / Жесты</strong> включи жест «Свайп вниз по рабочему столу» для поиска и поставь сетку 4×6 или 4×7.</li>
           </ul>
         </div>
@@ -383,7 +386,7 @@
         <div class="card">
           <div class="card-header-row">
             <h2 class="card-title">Обновление (GitHub Releases)</h2>
-            <span class="pill" id="app-ver-pill">v2.0.0</span>
+            <span class="pill" id="app-ver-pill">v2.1.0</span>
           </div>
           <p class="muted-text">Без фоновой слежки — проверка запускается только по кнопке. При наличии Root обновление ставится в один клик поверх старой версии.</p>
 
@@ -502,6 +505,31 @@
     </div>
     <p class="muted-text" id="hidden-apps-empty">Нет скрытых приложений.</p>
     <div class="app-picker-list" id="hidden-apps-list"></div>
+  </dialog>
+
+  <!-- Native Modal Dialog for AI Mentor / Remote Connection -->
+  <dialog id="ai-dialog" aria-labelledby="ai-dialog-title" closedby="any">
+    <div class="dialog-head">
+      <h1 id="ai-dialog-title">✦ Связь с ИИ с телефона</h1>
+      <form method="dialog">
+        <button type="submit" class="chip-btn" value="close" aria-label="Закрыть">✕</button>
+      </form>
+    </div>
+    <p class="muted-text">Когда ПК не рядом: встроенный чат работает напрямую через Gemini API (ключ хранится только в телефоне) или можно открыть приложение Gemini / Chrome Remote Desktop на свой ПК.</p>
+    <div class="control-row">
+      <label class="control-label" for="ai-api-key">Ключ Google AI Studio (необязательно для браузера)</label>
+      <input type="password" id="ai-api-key" class="text-input" placeholder="AIza...">
+    </div>
+    <div class="control-row">
+      <label class="control-label" for="ai-prompt-input">Вопрос (про Android, Root или Rust)</label>
+      <input type="text" id="ai-prompt-input" class="text-input" placeholder="Напр.: как в Rust работают ссылки &mut?">
+    </div>
+    <div class="stage-actions">
+      <button type="button" class="btn-primary" id="btn-ai-send">Спросить ИИ</button>
+      <button type="button" class="btn-small btn-ghost" id="btn-ai-web">Gemini</button>
+      <button type="button" class="btn-small btn-ghost" id="btn-ai-rdp">ПК</button>
+    </div>
+    <p class="feedback-line" id="ai-response-box" role="status" aria-live="polite" style="white-space: pre-wrap; margin-top: 10px;"></p>
   </dialog>
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>

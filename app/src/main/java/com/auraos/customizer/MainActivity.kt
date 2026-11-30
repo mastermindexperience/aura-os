@@ -24,11 +24,13 @@ import android.webkit.WebViewClient
 class MainActivity : Activity() {
 
     private var webView: WebView? = null
+    private var pendingTab: String = ""
 
     @Suppress("DEPRECATION")
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingTab = intent?.getStringExtra("open_tab").orEmpty()
 
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT
@@ -55,6 +57,10 @@ class MainActivity : Activity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        val tab = intent.getStringExtra("open_tab").orEmpty()
+        if (tab == "ai") {
+            webView?.evaluateJavascript("window.openAuraAiDialog && window.openAuraAiDialog();", null)
+        }
         handleInstallIntent(intent)
     }
 
@@ -254,6 +260,78 @@ class MainActivity : Activity() {
                 "Download/aura-ios-module.zip"
             } catch (_: Exception) {
                 ""
+            }
+        }
+
+        @JavascriptInterface
+        fun consumeInitialTab(): String {
+            val t = pendingTab
+            pendingTab = ""
+            return t
+        }
+
+        @JavascriptInterface
+        fun openExternalUrl(url: String) {
+            runOnUiThread {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (_: Exception) {}
+            }
+        }
+
+        @JavascriptInterface
+        fun askAiMentor(apiKey: String, prompt: String): String {
+            val key = apiKey.trim()
+            if (key.isEmpty()) {
+                return org.json.JSONObject().apply {
+                    put("ok", false)
+                    put("message", "Вставь бесплатный API-ключ Google AI Studio или открой Gemini в браузере.")
+                }.toString()
+            }
+            return try {
+                val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + java.net.URLEncoder.encode(key, "UTF-8")
+                val conn = (java.net.URL(endpoint).openConnection() as java.net.HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15000
+                    readTimeout = 25000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                }
+                val body = org.json.JSONObject().apply {
+                    put("contents", org.json.JSONArray().put(org.json.JSONObject().apply {
+                        put("parts", org.json.JSONArray().put(org.json.JSONObject().apply {
+                            put("text", "Ты — дружелюбный ИИ-наставник в телефоне пользователя (AuraOS / Infinix Note 30 Pro / Rust). Отвечай кратко и по делу на русском.\n\nЗапрос пользователя:\n$prompt")
+                        }))
+                    }))
+                }.toString()
+                conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                val code = conn.responseCode
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                val raw = stream?.bufferedReader()?.readText().orEmpty()
+                if (code !in 200..299) {
+                    org.json.JSONObject().apply {
+                        put("ok", false)
+                        put("message", "Ошибка Gemini ($code): проверь ключ или сеть.")
+                    }.toString()
+                } else {
+                    val j = org.json.JSONObject(raw)
+                    val text = j.optJSONArray("candidates")
+                        ?.optJSONObject(0)
+                        ?.optJSONObject("content")
+                        ?.optJSONArray("parts")
+                        ?.optJSONObject(0)
+                        ?.optString("text", "")
+                        .orEmpty()
+                    org.json.JSONObject().apply {
+                        put("ok", text.isNotBlank())
+                        put("text", text.ifBlank { "Пустой ответ от модели" })
+                    }.toString()
+                }
+            } catch (e: Exception) {
+                org.json.JSONObject().apply {
+                    put("ok", false)
+                    put("message", "Нет соединения с Gemini: ${e.message}")
+                }.toString()
             }
         }
     }
