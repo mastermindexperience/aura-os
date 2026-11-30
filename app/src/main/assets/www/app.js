@@ -700,46 +700,49 @@
     saveState(false);
   });
 
-  document.getElementById('btn-check-update').addEventListener('click', () => {
-    const repo = repoInput.value.trim();
-    state.updateRepo = repo;
-    saveState(false);
-    installBtn.hidden = true;
-    pendingApkUrl = '';
-
+  function runAuraOtaCheck(silent = false) {
+    const repo = repoInput.value.trim() || 'mastermindexperience/aura-os';
+    if (!silent) {
+      state.updateRepo = repo;
+      saveState(false);
+      installBtn.hidden = true;
+      pendingApkUrl = '';
+    }
     if (!repo) {
-      updateFb.textContent = 'Введи репозиторий в формате username/repo';
+      if (!silent) updateFb.textContent = 'Введи репозиторий в формате username/repo';
       return;
     }
     if (!hasBridge()) {
-      updateFb.textContent = `Превью: на телефоне проверит https://api.github.com/repos/${repo}/releases/latest`;
+      if (!silent) updateFb.textContent = `Превью: на телефоне проверит https://api.github.com/repos/${repo}/releases/latest`;
       return;
     }
 
-    updateFb.textContent = 'Проверяю GitHub Releases…';
+    if (!silent) updateFb.textContent = 'Проверяю GitHub Releases…';
     setTimeout(() => {
       try {
         const res = JSON.parse(window.AndroidBridge.checkUpdates(repo));
         if (!res.ok) {
-          updateFb.textContent = res.message || 'Ошибка проверки';
+          if (!silent) updateFb.textContent = res.message || 'Ошибка проверки';
           return;
         }
         if (res.hasUpdate) {
           pendingApkUrl = res.apkUrl || '';
-          updateFb.textContent = `Доступна v${res.latestVersion} (установлена v${res.currentVersion})`;
+          updateFb.textContent = `Доступна AuraOS v${res.latestVersion} (установлена v${res.currentVersion})`;
           installBtn.textContent = `Обновить до v${res.latestVersion}`;
           installBtn.hidden = !pendingApkUrl;
-          if (!pendingApkUrl) {
-            updateFb.textContent += ' — но в релизе нет .apk файла';
+          if (pendingApkUrl) {
+            showToast(`Доступна AuraOS v${res.latestVersion} — зайди в «Модуль» для обновления`);
           }
-        } else {
+        } else if (!silent) {
           updateFb.textContent = `Установлена актуальная версия v${res.currentVersion}`;
         }
       } catch (_) {
-        updateFb.textContent = 'Ошибка разбора ответа GitHub';
+        if (!silent) updateFb.textContent = 'Ошибка разбора ответа GitHub';
       }
     }, 30);
-  });
+  }
+
+  document.getElementById('btn-check-update').addEventListener('click', () => runAuraOtaCheck(false));
 
   installBtn.addEventListener('click', () => {
     if (!pendingApkUrl || !hasBridge()) return;
@@ -833,4 +836,5 @@
       window.openAuraAiDialog();
     }
   }
+  setTimeout(() => runAuraOtaCheck(true), 1200);
 })();
