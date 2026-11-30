@@ -38,15 +38,50 @@ object RootBridge {
                 "settings put system peak_refresh_rate 120.0 && settings put system min_refresh_rate 60.0"
             "set_default_launcher" ->
                 "cmd role add-role-holder android.app.role.HOME com.auraos.customizer 2>/dev/null || cmd package set-home-activity com.auraos.customizer/.LauncherActivity"
+            "toggle_wifi" ->
+                "if [ \"\$(settings get global wifi_on)\" = \"1\" ]; then svc wifi disable; else svc wifi enable; fi"
+            "toggle_bt" ->
+                "if [ \"\$(settings get global bluetooth_on)\" = \"1\" ]; then cmd bluetooth_manager disable 2>/dev/null || svc bluetooth disable; else cmd bluetooth_manager enable 2>/dev/null || svc bluetooth enable; fi"
+            "toggle_data" ->
+                "if [ \"\$(settings get global mobile_data)\" = \"1\" ]; then svc data disable; else svc data enable; fi"
+            "take_screenshot" ->
+                "sleep 0.35 && input keyevent 120"
+            "haptic_ios" ->
+                "settings put system haptic_feedback_enabled 1 && settings put system vibrate_on 1"
             "reset_all" ->
                 "settings put global window_animation_scale 1.0 && settings put global transition_animation_scale 1.0 && settings put global animator_duration_scale 1.0 && settings delete secure icon_blacklist && settings put system navigation_bar_hint 1 2>/dev/null; settings put system gesture_navbar_length_mode 1 2>/dev/null; true"
             else -> return resultJson(false, "Неизвестный твик: $tweakId")
         }
 
+        return runSu(cmd, when (tweakId) {
+            "ios_anim" -> "Плавные анимации (1.15×) применены"
+            "fast_anim" -> "Быстрые анимации (0.75×) применены"
+            "clean_statusbar" -> "Статус-бар очищен в стиле iOS"
+            "ios_gestural_bar" -> "Широкий режим жестов применён"
+            "hide_sys_pill" -> "Скрытие штатной полоски отправлено"
+            "hz_120" -> "Зафиксировано 120 Гц"
+            "hz_auto" -> "Включена адаптивная частота 60–120 Гц"
+            "set_default_launcher" -> "AuraOS назначен лаунчером по умолчанию!"
+            "toggle_wifi" -> "Wi-Fi переключён"
+            "toggle_bt" -> "Bluetooth переключён"
+            "toggle_data" -> "Мобильная сеть переключена"
+            "take_screenshot" -> "Скриншот сделан"
+            "haptic_ios" -> "Тактильный отклик включён"
+            "reset_all" -> "Системные твики сброшены"
+            else -> "Готово"
+        })
+    }
+
+    fun setBrightness(level: Int): Boolean {
+        val clamped = level.coerceIn(10, 255)
+        val res = runSu("settings put system screen_brightness_mode 0 && settings put system screen_brightness $clamped", "OK")
+        return res.contains("\"ok\":true")
+    }
+
+    private fun runSu(cmd: String, successMsg: String): String {
         if (!hasRoot()) {
             return resultJson(false, "Нужен Root-доступ (выдай права в Magisk / KernelSU)")
         }
-
         return try {
             val proc = ProcessBuilder("su", "-c", cmd)
                 .redirectErrorStream(true)
@@ -57,19 +92,7 @@ object RootBridge {
                 return resultJson(false, "Таймаут команды su")
             }
             if (proc.exitValue() == 0) {
-                val msg = when (tweakId) {
-                    "ios_anim" -> "Плавные анимации (1.15×) применены"
-                    "fast_anim" -> "Быстрые анимации (0.75×) применены"
-                    "clean_statusbar" -> "Статус-бар очищен в стиле iOS"
-                    "ios_gestural_bar" -> "Широкий режим жестов применён (при поддержке ROM)"
-                    "hide_sys_pill" -> "Скрытие штатной полоски отправлено — включи iOS Home Bar ниже"
-                    "hz_120" -> "Зафиксировано 120 Гц"
-                    "hz_auto" -> "Включена адаптивная частота 60–120 Гц"
-                    "set_default_launcher" -> "AuraOS назначен лаунчером по умолчанию!"
-                    "reset_all" -> "Системные твики сброшены"
-                    else -> "Готово"
-                }
-                resultJson(true, msg)
+                resultJson(true, successMsg)
             } else {
                 val err = proc.inputStream.bufferedReader().readText().trim()
                 resultJson(false, if (err.isNotEmpty()) err else "Ошибка выполнения команды")

@@ -537,6 +537,40 @@
     }
   });
 
+  document.getElementById('btn-write-settings').addEventListener('click', () => {
+    if (hasBridge() && typeof window.AndroidBridge.hasWriteSettings === 'function') {
+      if (window.AndroidBridge.hasWriteSettings()) {
+        showToast('Доступ к системной яркости уже выдан');
+      } else {
+        window.AndroidBridge.requestWriteSettings();
+      }
+    } else {
+      showToast('На телефоне откроет разрешение WRITE_SETTINGS для Пункта управления');
+    }
+  });
+
+  const timerBtn = document.getElementById('btn-island-timer');
+  if (timerBtn) {
+    timerBtn.addEventListener('click', () => {
+      if (hasBridge() && typeof window.AndroidBridge.startIslandTimer === 'function') {
+        if (!window.AndroidBridge.hasOverlayPermission()) {
+          window.AndroidBridge.requestOverlayPermission();
+          showToast('Сначала выдай разрешение «Поверх других окон»');
+          return;
+        }
+        if (!state.islandEnabled) {
+          state.islandEnabled = true;
+          chkIsland.checked = true;
+          saveState(false);
+        }
+        window.AndroidBridge.startIslandTimer(300);
+        showToast('Таймер 5:00 запущен в Dynamic Island');
+      } else {
+        showToast('Запустит живой таймер 5:00 в Островке');
+      }
+    });
+  }
+
   noteInput.addEventListener('input', () => {
     state.note = noteInput.value;
     renderWidgetPreview();

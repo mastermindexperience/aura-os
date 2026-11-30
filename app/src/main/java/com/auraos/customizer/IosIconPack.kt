@@ -35,6 +35,15 @@ object IosIconPack {
             key.contains("youtube") -> "youtube"
             key.contains("bard") || key.contains("gemini") -> "gemini"
             key.contains("weather") || key.contains("погод") -> "weather"
+            key.contains("vending") || key.contains("play store") || key.contains("маркет") -> "appstore"
+            key.contains("gm") || key.contains("mail") || key.contains("почт") -> "mail"
+            key.contains("maps") || key.contains("карт") || key.contains("yandexmaps") || key.contains("2gis") -> "maps"
+            key.contains("magisk") || key.contains("kernelsu") || key.contains("apatch") -> "root"
+            key.contains("github") -> "github"
+            key.contains("recorder") || key.contains("диктофон") -> "recorder"
+            key.contains("translate") || key.contains("перевод") -> "translate"
+            key.contains("discord") -> "discord"
+            key.contains("vkontakte") || key.contains("vk.") -> "vk"
             else -> return null
         }
 
@@ -42,7 +51,7 @@ object IosIconPack {
         val c = Canvas(bmp)
         val s = sizePx.toFloat()
         val rect = RectF(0f, 0f, s, s)
-        val r = s * 0.24f
+        val r = s * 0.225f
 
         when (type) {
             "phone", "whatsapp" -> {
@@ -247,6 +256,105 @@ object IosIconPack {
                 c.drawCircle(s * 0.48f, s * 0.56f, s * 0.16f, cloud)
                 c.drawCircle(s * 0.63f, s * 0.58f, s * 0.13f, cloud)
                 c.drawRoundRect(RectF(s * 0.32f, s * 0.55f, s * 0.74f, s * 0.72f), s * 0.09f, s * 0.09f, cloud)
+            }
+            "appstore" -> {
+                drawGradBg(c, rect, r, "#22A7FF", "#0066F5")
+                val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.WHITE
+                    style = Paint.Style.STROKE
+                    strokeWidth = s * 0.07f
+                    strokeCap = Paint.Cap.ROUND
+                }
+                c.drawLine(s * 0.50f, s * 0.26f, s * 0.30f, s * 0.72f, p)
+                c.drawLine(s * 0.50f, s * 0.26f, s * 0.70f, s * 0.72f, p)
+                c.drawLine(s * 0.24f, s * 0.58f, s * 0.76f, s * 0.58f, p)
+            }
+            "mail" -> {
+                drawGradBg(c, rect, r, "#2799FF", "#1662E6")
+                val box = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+                c.drawRoundRect(RectF(s * 0.18f, s * 0.30f, s * 0.82f, s * 0.70f), s * 0.06f, s * 0.06f, box)
+                val flap = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.parseColor("#1D79F2")
+                    style = Paint.Style.STROKE
+                    strokeWidth = s * 0.045f
+                    strokeCap = Paint.Cap.ROUND
+                    strokeJoin = Paint.Join.ROUND
+                }
+                val p = Path().apply {
+                    moveTo(s * 0.20f, s * 0.33f)
+                    lineTo(s * 0.50f, s * 0.54f)
+                    lineTo(s * 0.80f, s * 0.33f)
+                }
+                c.drawPath(p, flap)
+            }
+            "maps" -> {
+                drawGradBg(c, rect, r, "#5CE075", "#29B456")
+                val road = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.parseColor("#0A84FF")
+                    style = Paint.Style.STROKE
+                    strokeWidth = s * 0.12f
+                    strokeCap = Paint.Cap.ROUND
+                }
+                c.drawLine(s * 0.25f, s * 0.78f, s * 0.65f, s * 0.25f, road)
+                c.drawCircle(s * 0.65f, s * 0.30f, s * 0.11f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
+                c.drawCircle(s * 0.65f, s * 0.30f, s * 0.06f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FF3B30") })
+            }
+            "root" -> {
+                drawGradBg(c, rect, r, "#1F3B34", "#0C1816")
+                val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.parseColor("#30D158")
+                    textSize = s * 0.42f
+                    typeface = Typeface.DEFAULT_BOLD
+                    textAlign = Paint.Align.CENTER
+                }
+                c.drawText("#", s * 0.5f, s * 0.65f, p)
+            }
+            "github" -> {
+                drawGradBg(c, rect, r, "#2C2C32", "#141418")
+                c.drawCircle(s * 0.5f, s * 0.54f, s * 0.28f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
+                c.drawCircle(s * 0.42f, s * 0.52f, s * 0.04f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#141418") })
+                c.drawCircle(s * 0.58f, s * 0.52f, s * 0.04f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#141418") })
+            }
+            "recorder" -> {
+                drawSolidBg(c, rect, r, "#FFFFFF")
+                val wave = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.parseColor("#FF3B30")
+                    strokeWidth = s * 0.055f
+                    strokeCap = Paint.Cap.ROUND
+                }
+                val heights = floatArrayOf(0.10f, 0.22f, 0.34f, 0.18f, 0.28f, 0.12f)
+                heights.forEachIndexed { idx, h ->
+                    val x = s * (0.24f + idx * 0.104f)
+                    c.drawLine(x, s * (0.5f - h), x, s * (0.5f + h), wave)
+                }
+            }
+            "translate" -> {
+                drawGradBg(c, rect, r, "#333338", "#1C1C20")
+                val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.WHITE
+                    textSize = s * 0.36f
+                    typeface = Typeface.DEFAULT_BOLD
+                    textAlign = Paint.Align.CENTER
+                }
+                c.drawText("Aあ", s * 0.5f, s * 0.62f, tp)
+            }
+            "discord" -> {
+                drawGradBg(c, rect, r, "#6B78FF", "#4E5AE6")
+                val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+                c.drawRoundRect(RectF(s * 0.22f, s * 0.30f, s * 0.78f, s * 0.70f), s * 0.18f, s * 0.18f, p)
+                val eye = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#5865F2") }
+                c.drawCircle(s * 0.40f, s * 0.50f, s * 0.065f, eye)
+                c.drawCircle(s * 0.60f, s * 0.50f, s * 0.065f, eye)
+            }
+            "vk" -> {
+                drawGradBg(c, rect, r, "#2787F5", "#0066CC")
+                val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.WHITE
+                    textSize = s * 0.42f
+                    typeface = Typeface.DEFAULT_BOLD
+                    textAlign = Paint.Align.CENTER
+                }
+                c.drawText("VK", s * 0.5f, s * 0.65f, tp)
             }
         }
         return bmp

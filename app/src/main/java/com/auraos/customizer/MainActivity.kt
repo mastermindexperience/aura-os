@@ -139,6 +139,31 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
+        fun hasWriteSettings(): Boolean = Settings.System.canWrite(this@MainActivity)
+
+        @JavascriptInterface
+        fun requestWriteSettings() {
+            runOnUiThread {
+                val intent = Intent(
+                    Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                    Uri.parse("package:$packageName")
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(intent)
+            }
+        }
+
+        @JavascriptInterface
+        fun startIslandTimer(seconds: Int) {
+            runOnUiThread {
+                val intent = Intent(this@MainActivity, AuraOverlayService::class.java).apply {
+                    action = AuraOverlayService.ACTION_START_TIMER
+                    putExtra("seconds", seconds)
+                }
+                startForegroundService(intent)
+            }
+        }
+
+        @JavascriptInterface
         fun getAppVersion(): String = UpdateManager.getCurrentVersion(this@MainActivity)
 
         @JavascriptInterface

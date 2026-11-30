@@ -231,9 +231,10 @@
             <div class="btn-pair">
               <button type="button" class="chip-btn" id="btn-overlay-perm">Поверх окон</button>
               <button type="button" class="chip-btn" id="btn-notif-perm">Уведомления</button>
+              <button type="button" class="chip-btn" id="btn-write-settings">Яркость</button>
             </div>
           </div>
-          <p class="muted-text">Живая пружинящая анимация как на iPhone, эквалайзер музыки, всплывающие уведомления (нужен доступ) и быстрый вызов Gemini.</p>
+          <p class="muted-text">Живая пружинящая анимация как на iPhone, эквалайзер музыки, таймер, Taptic-вибрация, всплывающие уведомления и быстрый вызов Gemini.</p>
 
           <label class="switch-row" for="opt-island">
             <div>
@@ -261,6 +262,14 @@
               <button type="button" class="btn-small btn-ghost" data-tweak="ios_gestural_bar">Широкий ROM</button>
             </div>
           </div>
+
+          <div class="tweak-item">
+            <div class="tweak-info">
+              <h3>Живой таймер в Dynamic Island</h3>
+              <p class="muted-text">Запускает отсчёт 5:00 прямо в верхней капсуле поверх всех приложений.</p>
+            </div>
+            <button type="button" class="btn-small" id="btn-island-timer">Таймер 5м</button>
+          </div>
         </div>
 
         <div class="card">
@@ -279,6 +288,14 @@
               <p class="muted-text">Ускоряет отклик окон и переходов без нагрузки на CPU.</p>
             </div>
             <button type="button" class="btn-small" data-tweak="fast_anim">Применить</button>
+          </div>
+
+          <div class="tweak-item">
+            <div class="tweak-info">
+              <h3>Тактильный отклик iOS (Taptic Engine)</h3>
+              <p class="muted-text">Оптимизирует системную отдачу вибромотора и жёсткий отклик нажатий через Root.</p>
+            </div>
+            <button type="button" class="btn-small" data-tweak="haptic_ios">Включить</button>
           </div>
 
           <div class="tweak-item">
@@ -366,7 +383,7 @@
         <div class="card">
           <div class="card-header-row">
             <h2 class="card-title">Обновление (GitHub Releases)</h2>
-            <span class="pill" id="app-ver-pill">v1.6.0</span>
+            <span class="pill" id="app-ver-pill">v2.0.0</span>
           </div>
           <p class="muted-text">Без фоновой слежки — проверка запускается только по кнопке. При наличии Root обновление ставится в один клик поверх старой версии.</p>
 
@@ -394,6 +411,17 @@
             <button type="button" class="btn-primary" id="btn-export-module">Сохранить ZIP в Download</button>
           </div>
           <p class="feedback-line" id="module-feedback" role="status" aria-live="polite"></p>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title">Глубокая интеграция (Root / LSPosed)</h2>
+          <p class="muted-text">Проверенные open-source модули для шрифта SF Pro, iOS-эмодзи, системного UI и плавного Recents в Project Infinity X:</p>
+          <ul class="clean-list">
+            <li><strong>LSPosed (Zygisk)</strong> — база для системных хуков Android 14/15: <a href="https://github.com/JingMatrix/LSPosed">github.com/JingMatrix/LSPosed</a></li>
+            <li><strong>Iconify</strong> — перерисовка системной шторки, регулятора громкости и скруглений под iOS: <a href="https://github.com/Mahmud0808/Iconify">github.com/Mahmud0808/Iconify</a></li>
+            <li><strong>SFmoji</strong> — системные шрифты San Francisco Pro + актуальные эмодзи iOS без костылей: <a href="https://github.com/IslamAlorabI/SFmoji">github.com/IslamAlorabI/SFmoji</a></li>
+            <li><strong>Lawnchair + QuickSwitch</strong> — эталонная связка для системного Recents, если нужна замена AOSP-стека: <a href="https://github.com/LawnchairLauncher/lawnchair">github.com/LawnchairLauncher/lawnchair</a></li>
+          </ul>
         </div>
       </section>
     </main>
