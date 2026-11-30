@@ -49,6 +49,9 @@ object WidgetRenderer {
         updateIds(context, awm, DockWidgetProvider::class.java) { id ->
             awm.updateAppWidget(id, buildDockViews(context, cfg))
         }
+        updateIds(context, awm, LessonsWidgetProvider::class.java) { id ->
+            awm.updateAppWidget(id, buildLessonsViews(context))
+        }
     }
 
     private fun updateIds(
@@ -286,6 +289,80 @@ object WidgetRenderer {
             rv.setOnClickPendingIntent(slotIds[i], pi)
         }
 
+        return rv
+    }
+
+    fun lessonsSurfaceRes(theme: String): Int = when (theme) {
+        "liquid_glass" -> R.drawable.bg_widget_liquid_glass
+        "dark" -> R.drawable.bg_widget_dark
+        "light" -> R.drawable.bg_widget_light
+        "sunset" -> R.drawable.bg_widget_sunset
+        "oled" -> R.drawable.bg_widget_oled
+        else -> R.drawable.bg_widget_lessons_amber
+    }
+
+    fun formatLessonsDots(total: Int, activeIndex: Int): String =
+        (0 until total).joinToString(" ") { idx -> if (idx <= activeIndex) "●" else "○" }
+
+    fun buildLessonsViews(context: Context): RemoteViews {
+        val data = SchoolScheduleHelper.load(context)
+        val state = SchoolScheduleHelper.computeState(Calendar.getInstance(), data)
+        val theme = data.widgetTheme
+        val primaryColor = primaryTextColor(theme)
+        val mutedColor = mutedTextColor(theme)
+
+        val rv = RemoteViews(context.packageName, R.layout.widget_lessons_4x2)
+        rv.setInt(R.id.widget_root, "setBackgroundResource", lessonsSurfaceRes(theme))
+
+        rv.setTextViewText(R.id.tv_lessons_eyebrow, state.eyebrow)
+        rv.setTextColor(R.id.tv_lessons_eyebrow, if (state.phase == SchedulePhase.LIVE) Color.parseColor("#FFD60A") else mutedColor)
+
+        rv.setTextViewText(R.id.tv_lesson_emoji, state.activeLesson.emoji)
+        rv.setTextViewText(R.id.tv_lesson_subject, state.activeLesson.subject)
+        rv.setTextColor(R.id.tv_lesson_subject, primaryColor)
+        rv.setTextViewText(R.id.tv_lesson_slot, "${state.activeLesson.index} урок")
+        rv.setTextColor(R.id.tv_lesson_slot, mutedColor)
+
+        rv.setTextViewText(R.id.tv_lesson_time, state.activeLesson.timeRange)
+        rv.setTextColor(R.id.tv_lesson_time, primaryColor)
+
+        rv.setTextViewText(R.id.tv_lesson_sub, state.subLine)
+        rv.setTextColor(R.id.tv_lesson_sub, mutedColor)
+
+        rv.setTextViewText(R.id.tv_lesson_dots, formatLessonsDots(state.totalLessons, state.progressDotIndex))
+        rv.setTextColor(R.id.tv_lesson_dots, primaryColor)
+
+        rv.setTextColor(R.id.tv_next_header, mutedColor)
+        val rowIds = intArrayOf(R.id.next_row_0, R.id.next_row_1, R.id.next_row_2)
+        val titleIds = intArrayOf(R.id.next_title_0, R.id.next_title_1, R.id.next_title_2)
+        val timeIds = intArrayOf(R.id.next_time_0, R.id.next_time_1, R.id.next_time_2)
+
+        for (i in 0 until 3) {
+            val item = state.upcoming.getOrNull(i)
+            if (item == null) {
+                rv.setViewVisibility(rowIds[i], View.GONE)
+            } else {
+                rv.setViewVisibility(rowIds[i], View.VISIBLE)
+                rv.setTextViewText(titleIds[i], "${item.emoji} ${item.subject}")
+                rv.setTextColor(titleIds[i], primaryColor)
+                rv.setTextViewText(timeIds[i], item.timeRange)
+                rv.setTextColor(timeIds[i], mutedColor)
+            }
+        }
+        rv.setViewVisibility(R.id.tv_lessons_last_msg, if (state.upcoming.isEmpty()) View.VISIBLE else View.GONE)
+        rv.setTextColor(R.id.tv_lessons_last_msg, mutedColor)
+
+        val launchLauncher = Intent(context, LauncherActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra("open_schedule", true)
+        }
+        val pi = PendingIntent.getActivity(
+            context,
+            401,
+            launchLauncher,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        rv.setOnClickPendingIntent(R.id.widget_root, pi)
         return rv
     }
 

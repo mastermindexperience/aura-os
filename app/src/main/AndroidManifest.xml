@@ -144,6 +144,19 @@
                 android:resource="@xml/widget_dock_info" />
         </receiver>
 
+        <!-- 4x2 School Lessons Schedule Widget -->
+        <receiver
+            android:name=".LessonsWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_lessons_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_lessons_info" />
+        </receiver>
+
         <!-- Event-driven zero-poll receiver -->
         <receiver
             android:name=".WidgetUpdateReceiver"

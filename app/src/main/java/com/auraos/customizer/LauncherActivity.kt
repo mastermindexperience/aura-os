@@ -2,8 +2,10 @@ package com.auraos.customizer
 
 import android.app.Activity
 import android.app.ActivityOptions
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -59,10 +61,19 @@ class LauncherActivity : Activity() {
 
     private var allApps: List<LauncherAppInfo> = emptyList()
     private val liveClockViews = mutableListOf<ImageView>()
+    private val lessonsCardViews = mutableListOf<View>()
     private var isForegroundResumed = false
     private var currentPage = 1 // 0 = Today View, 1 = Home iOS, 2..N-2 = Apps, N-1 = App Library
     private var torchOn = false
     private var lastConfigSig = ""
+    private var lastLessonsMinuteKey = ""
+
+    private val timeTickReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            refreshAllLessonsCards(force = true)
+            WidgetRenderer.refreshAll(this@LauncherActivity)
+        }
+    }
 
     private val liveClockTick = object : Runnable {
         override fun run() {
@@ -75,6 +86,7 @@ class LauncherActivity : Activity() {
                     }
                 }
             }
+            refreshAllLessonsCards(force = false)
             uiHandler.postDelayed(this, 1000L)
         }
     }
@@ -168,18 +180,32 @@ class LauncherActivity : Activity() {
         setContentView(rootFrame)
         AppHelper.clearCache()
         reloadDesktop(force = true)
+        if (intent?.getBooleanExtra("open_schedule", false) == true) {
+            uiHandler.postDelayed({ showScheduleSheet() }, 180L)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent?.getBooleanExtra("open_schedule", false) == true) {
+            uiHandler.post { showScheduleSheet() }
+        }
     }
 
     override fun onResume() {
         super.onResume()
         isForegroundResumed = true
+        registerReceiver(timeTickReceiver, IntentFilter(Intent.ACTION_TIME_TICK))
         reloadDesktop(force = false)
+        refreshAllLessonsCards(force = true)
         uiHandler.removeCallbacks(liveClockTick)
         uiHandler.post(liveClockTick)
     }
 
     override fun onPause() {
         isForegroundResumed = false
+        try { unregisterReceiver(timeTickReceiver) } catch (_: Exception) {}
         uiHandler.removeCallbacks(liveClockTick)
         super.onPause()
     }
@@ -224,6 +250,7 @@ class LauncherActivity : Activity() {
             uiHandler.post {
                 allApps = apps
                 liveClockViews.clear()
+                lessonsCardViews.clear()
                 renderPages(cfg)
                 renderDock(cfg)
                 pager.jumpToPage(currentPage.coerceIn(0, (pager.childCount - 1).coerceAtLeast(0)))
@@ -287,6 +314,18 @@ class LauncherActivity : Activity() {
         })
         col.addView(topRow)
 
+        col.addView(wrapWithCaption(buildNativeLessonsCard(), "Уроки", dp(148)).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(12)
+            }
+        })
+
+        col.addView(wrapWithCaption(buildNativeStackCard(cfg), "MD Clock", dp(128)).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(12)
+            }
+        })
+
         col.addView(wrapWithCaption(buildNativeBatteryTelemetryCard(cfg), "Batteries", dp(128)).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = dp(12)
@@ -329,19 +368,19 @@ class LauncherActivity : Activity() {
 
         val row1 = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(0, 0, 0, dp(10))
+            setPadding(0, 0, 0, dp(8))
         }
-        row1.addView(wrapWithCaption(buildNativeClockCard(cfg), "Clock", dp(156)).apply {
+        row1.addView(wrapWithCaption(buildNativeClockCard(cfg), "Clock", dp(142)).apply {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(14) }
         })
-        row1.addView(wrapWithCaption(buildNativeCalendarCard(cfg), "Calendar", dp(156)).apply {
+        row1.addView(wrapWithCaption(buildNativeCalendarCard(cfg), "Calendar", dp(142)).apply {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
         col.addView(row1)
 
-        col.addView(wrapWithCaption(buildNativeStackCard(cfg), "MD Clock", dp(138)).apply {
+        col.addView(wrapWithCaption(buildNativeLessonsCard(), "Уроки", dp(146)).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(12)
+                bottomMargin = dp(10)
             }
         })
 
@@ -564,6 +603,399 @@ class LauncherActivity : Activity() {
             setTextColor(primary)
         }
         return view
+    }
+
+    private fun buildNativeLessonsCard(): View {
+        val view = layoutInflater.inflate(R.layout.widget_lessons_4x2, null)
+        bindLessonsCard(view)
+        view.setOnClickListener { showScheduleSheet() }
+        lessonsCardViews.add(view)
+        return view
+    }
+
+    private fun refreshAllLessonsCards(force: Boolean) {
+        val now = Calendar.getInstance()
+        val key = "${now.get(Calendar.DAY_OF_YEAR)}_${now.get(Calendar.HOUR_OF_DAY)}_${now.get(Calendar.MINUTE)}"
+        if (!force && key == lastLessonsMinuteKey) return
+        lastLessonsMinuteKey = key
+        for (v in lessonsCardViews) {
+            if (v.isAttachedToWindow) {
+                bindLessonsCard(v, now)
+            }
+        }
+    }
+
+    private fun bindLessonsCard(view: View, now: Calendar = Calendar.getInstance()) {
+        val data = SchoolScheduleHelper.load(this)
+        val state = SchoolScheduleHelper.computeState(now, data)
+        val isLight = data.widgetTheme == "light"
+        val primary = if (isLight) Color.parseColor("#111113") else Color.WHITE
+        val muted = if (isLight) Color.parseColor("#636366") else Color.parseColor("#CCFFFFFF")
+        val accentEyebrow = when {
+            state.phase == SchedulePhase.LIVE && !isLight -> Color.parseColor("#FFD60A")
+            state.phase == SchedulePhase.LIVE -> Color.parseColor("#FF9500")
+            else -> muted
+        }
+
+        view.setBackgroundResource(WidgetRenderer.lessonsSurfaceRes(data.widgetTheme))
+
+        view.findViewById<TextView>(R.id.tv_lessons_eyebrow).apply {
+            text = state.eyebrow
+            setTextColor(accentEyebrow)
+        }
+        view.findViewById<TextView>(R.id.tv_lesson_emoji).text = state.activeLesson.emoji
+        view.findViewById<TextView>(R.id.tv_lesson_subject).apply {
+            text = state.activeLesson.subject
+            setTextColor(primary)
+        }
+        view.findViewById<TextView>(R.id.tv_lesson_slot).apply {
+            text = "${state.activeLesson.index} урок"
+            setTextColor(muted)
+        }
+        view.findViewById<TextView>(R.id.tv_lesson_time).apply {
+            text = state.activeLesson.timeRange
+            setTextColor(primary)
+        }
+        view.findViewById<TextView>(R.id.tv_lesson_sub).apply {
+            text = state.subLine
+            setTextColor(muted)
+        }
+        view.findViewById<TextView>(R.id.tv_lesson_dots).apply {
+            text = WidgetRenderer.formatLessonsDots(state.totalLessons, state.progressDotIndex)
+            setTextColor(primary)
+        }
+        view.findViewById<TextView>(R.id.tv_next_header).setTextColor(muted)
+
+        val rowIds = intArrayOf(R.id.next_row_0, R.id.next_row_1, R.id.next_row_2)
+        val titleIds = intArrayOf(R.id.next_title_0, R.id.next_title_1, R.id.next_title_2)
+        val timeIds = intArrayOf(R.id.next_time_0, R.id.next_time_1, R.id.next_time_2)
+        for (i in 0 until 3) {
+            val row = view.findViewById<View>(rowIds[i])
+            val item = state.upcoming.getOrNull(i)
+            if (item == null) {
+                row.visibility = View.GONE
+            } else {
+                row.visibility = View.VISIBLE
+                view.findViewById<TextView>(titleIds[i]).apply {
+                    text = "${item.emoji} ${item.subject}"
+                    setTextColor(primary)
+                }
+                view.findViewById<TextView>(timeIds[i]).apply {
+                    text = item.timeRange
+                    setTextColor(muted)
+                }
+            }
+        }
+        view.findViewById<TextView>(R.id.tv_lessons_last_msg).apply {
+            visibility = if (state.upcoming.isEmpty()) View.VISIBLE else View.GONE
+            setTextColor(muted)
+        }
+    }
+
+    private fun parseMinutesInput(raw: String, fallback: Int): Int {
+        val parts = raw.trim().split(":")
+        if (parts.size != 2) return fallback
+        val h = parts[0].toIntOrNull() ?: return fallback
+        val m = parts[1].toIntOrNull() ?: return fallback
+        if (h !in 0..23 || m !in 0..59) return fallback
+        return h * 60 + m
+    }
+
+    private fun showScheduleSheet() {
+        var data = SchoolScheduleHelper.load(this)
+        val liveStateNow = SchoolScheduleHelper.computeState(Calendar.getInstance(), data)
+        var selectedDay = liveStateNow.activeDayOfWeek
+        var editMode = false
+
+        val backdrop = FrameLayout(this).apply {
+            setBackgroundColor(Color.parseColor("#B808090E"))
+            isClickable = true
+            alpha = 0f
+        }
+        val dismiss: () -> Unit = {
+            backdrop.animate().alpha(0f).setDuration(150).withEndAction {
+                rootFrame.removeView(backdrop)
+            }.start()
+        }
+        backdrop.setOnClickListener { dismiss() }
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_widget_dark)
+            setPadding(dp(18), dp(18), dp(18), dp(16))
+            isClickable = true
+            setOnClickListener { /* consume */ }
+        }
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(10))
+        }
+        val titleTv = TextView(this).apply {
+            text = "📚 Расписание уроков"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+            typeface = Typeface.DEFAULT_BOLD
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val editBtn = makeGlassChip("✏ Изменить") {}
+        val closeBtn = makeGlassChip("✕") { dismiss() }
+        closeBtn.apply {
+            (layoutParams as? ViewGroup.MarginLayoutParams)?.marginStart = dp(6)
+        }
+        header.addView(titleTv)
+        header.addView(editBtn)
+        header.addView(closeBtn)
+        card.addView(header)
+
+        // Theme chips row
+        val themeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 0, 0, dp(10))
+        }
+        val themes = listOf(
+            "amber_glass" to "Янтарь",
+            "liquid_glass" to "Стекло",
+            "sunset" to "Закат",
+            "dark" to "Тёмный",
+            "oled" to "OLED"
+        )
+        fun rebuildThemes() {
+            themeRow.removeAllViews()
+            for ((key, label) in themes) {
+                val active = data.widgetTheme == key
+                val chip = TextView(this).apply {
+                    text = label
+                    setTextColor(if (active) Color.BLACK else Color.WHITE)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                    typeface = Typeface.DEFAULT_BOLD
+                    gravity = Gravity.CENTER
+                    setPadding(dp(10), dp(6), dp(10), dp(6))
+                    background = GradientDrawable().apply {
+                        cornerRadius = dp(12).toFloat()
+                        setColor(Color.parseColor(if (active) "#FFD60A" else "#26FFFFFF"))
+                    }
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        marginEnd = dp(4)
+                    }
+                    setOnClickListener {
+                        data = data.copy(widgetTheme = key)
+                        SchoolScheduleHelper.save(this@LauncherActivity, data)
+                        refreshAllLessonsCards(force = true)
+                        WidgetRenderer.refreshAll(this@LauncherActivity)
+                        rebuildThemes()
+                    }
+                }
+                themeRow.addView(chip)
+            }
+        }
+        rebuildThemes()
+        card.addView(themeRow)
+
+        // Day selector row
+        val dayRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 0, 0, dp(10))
+        }
+        val bodyScroll = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(360))
+            isVerticalScrollBarEnabled = false
+        }
+        val bodyList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        bodyScroll.addView(bodyList)
+
+        val footerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+            setPadding(0, dp(10), 0, 0)
+        }
+
+        val subjectInputs = mutableListOf<EditText>()
+        val startInputs = mutableListOf<EditText>()
+        val endInputs = mutableListOf<EditText>()
+
+        lateinit var renderBody: () -> Unit
+
+        fun renderDays() {
+            dayRow.removeAllViews()
+            for (d in SchoolScheduleHelper.SCHOOL_DAYS) {
+                val selected = d == selectedDay
+                val chip = TextView(this).apply {
+                    text = SchoolScheduleHelper.dayShortName(d)
+                    setTextColor(if (selected) Color.WHITE else Color.parseColor("#B3FFFFFF"))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                    typeface = Typeface.DEFAULT_BOLD
+                    gravity = Gravity.CENTER
+                    setPadding(dp(8), dp(8), dp(8), dp(8))
+                    background = GradientDrawable().apply {
+                        cornerRadius = dp(12).toFloat()
+                        setColor(Color.parseColor(if (selected) "#D98A3A" else "#1FFFFFFF"))
+                    }
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        marginEnd = dp(5)
+                    }
+                    setOnClickListener {
+                        selectedDay = d
+                        renderDays()
+                        renderBody()
+                    }
+                }
+                dayRow.addView(chip)
+            }
+        }
+
+        renderBody = {
+            bodyList.removeAllViews()
+            footerRow.removeAllViews()
+            subjectInputs.clear()
+            startInputs.clear()
+            endInputs.clear()
+
+            val live = SchoolScheduleHelper.computeState(Calendar.getInstance(), data)
+            val list = SchoolScheduleHelper.lessonsForDay(data, selectedDay)
+            editBtn.text = if (editMode) "Просмотр" else "✏ Изменить"
+
+            for ((idx, item) in list.withIndex()) {
+                val isHighlighted = selectedDay == live.activeDayOfWeek && item.index == live.activeLesson.index
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    background = GradientDrawable().apply {
+                        cornerRadius = dp(14).toFloat()
+                        setColor(Color.parseColor(if (isHighlighted) "#3BD98A3A" else "#16FFFFFF"))
+                        if (isHighlighted) setStroke(dp(1), Color.parseColor("#FFD60A"))
+                    }
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                        bottomMargin = dp(7)
+                    }
+                }
+
+                row.addView(TextView(this).apply {
+                    text = "${item.index}"
+                    setTextColor(if (isHighlighted) Color.parseColor("#FFD60A") else Color.parseColor("#8E8E93"))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                    typeface = Typeface.DEFAULT_BOLD
+                    layoutParams = LinearLayout.LayoutParams(dp(20), ViewGroup.LayoutParams.WRAP_CONTENT)
+                })
+
+                if (!editMode) {
+                    row.addView(TextView(this).apply {
+                        text = "${item.emoji} ${item.subject}"
+                        setTextColor(Color.WHITE)
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                        typeface = if (isHighlighted) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                            marginEnd = dp(8)
+                        }
+                    })
+                    val statusTag = when {
+                        isHighlighted && live.phase == SchedulePhase.LIVE -> "Идёт сейчас\n${item.timeRange}"
+                        isHighlighted && live.phase == SchedulePhase.BREAK -> "Следующий\n${item.timeRange}"
+                        isHighlighted -> "Далее\n${item.timeRange}"
+                        else -> item.timeRange
+                    }
+                    row.addView(TextView(this).apply {
+                        text = statusTag
+                        gravity = Gravity.END
+                        setTextColor(if (isHighlighted) Color.parseColor("#FFD60A") else Color.parseColor("#CCFFFFFF"))
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+                        typeface = if (isHighlighted) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                    })
+                } else {
+                    val subEt = EditText(this).apply {
+                        setText(item.subject)
+                        setTextColor(Color.WHITE)
+                        setHintTextColor(Color.parseColor("#80FFFFFF"))
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                            marginEnd = dp(6)
+                        }
+                    }
+                    val startEt = EditText(this).apply {
+                        setText(formatTime(item.startMin))
+                        setTextColor(Color.WHITE)
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                        gravity = Gravity.CENTER
+                        layoutParams = LinearLayout.LayoutParams(dp(52), ViewGroup.LayoutParams.WRAP_CONTENT)
+                    }
+                    val endEt = EditText(this).apply {
+                        setText(formatTime(item.endMin))
+                        setTextColor(Color.WHITE)
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                        gravity = Gravity.CENTER
+                        layoutParams = LinearLayout.LayoutParams(dp(52), ViewGroup.LayoutParams.WRAP_CONTENT)
+                    }
+                    subjectInputs.add(subEt)
+                    startInputs.add(startEt)
+                    endInputs.add(endEt)
+                    row.addView(subEt)
+                    row.addView(startEt)
+                    row.addView(endEt)
+                }
+                bodyList.addView(row)
+            }
+
+            if (editMode) {
+                val resetChip = makeGlassChip("↺ По умолчанию") {
+                    data = SchoolScheduleHelper.reset(this@LauncherActivity)
+                    refreshAllLessonsCards(force = true)
+                    WidgetRenderer.refreshAll(this@LauncherActivity)
+                    renderBody()
+                    Toast.makeText(this@LauncherActivity, "Расписание восстановлено", Toast.LENGTH_SHORT).show()
+                }
+                val saveChip = makeGlassChip("💾 Сохранить") {
+                    val newSubjects = subjectInputs.mapIndexed { idx, et ->
+                        et.text.toString().trim().ifEmpty { list[idx].subject }
+                    }
+                    val newBells = data.bells.mapIndexed { idx, bell ->
+                        val s = parseMinutesInput(startInputs[idx].text.toString(), bell.startMin)
+                        val e = maxOf(s + 5, parseMinutesInput(endInputs[idx].text.toString(), bell.endMin))
+                        BellSlot(bell.index, s, e)
+                    }
+                    val updatedDays = data.days.toMutableMap()
+                    updatedDays[selectedDay] = newSubjects
+                    data = data.copy(bells = newBells, days = updatedDays)
+                    SchoolScheduleHelper.save(this@LauncherActivity, data)
+                    refreshAllLessonsCards(force = true)
+                    WidgetRenderer.refreshAll(this@LauncherActivity)
+                    editMode = false
+                    renderBody()
+                    Toast.makeText(this@LauncherActivity, "Расписание сохранено", Toast.LENGTH_SHORT).show()
+                }
+                footerRow.addView(resetChip.apply {
+                    (layoutParams as? ViewGroup.MarginLayoutParams)?.marginEnd = dp(8)
+                })
+                footerRow.addView(saveChip)
+            }
+        }
+
+        editBtn.setOnClickListener {
+            editMode = !editMode
+            renderBody()
+        }
+
+        card.addView(dayRow)
+        card.addView(bodyScroll)
+        card.addView(footerRow)
+
+        renderDays()
+        renderBody()
+
+        backdrop.addView(
+            card,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER
+            ).apply {
+                marginStart = dp(14)
+                marginEnd = dp(14)
+            }
+        )
+        rootFrame.addView(backdrop, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        backdrop.animate().alpha(1f).setDuration(180).start()
     }
 
     private fun buildNativeStackCard(cfg: WidgetConfig): View {
