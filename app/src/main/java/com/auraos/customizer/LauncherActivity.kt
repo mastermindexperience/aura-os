@@ -228,6 +228,30 @@ class LauncherActivity : Activity() {
         super.onDestroy()
     }
 
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == BluetoothRescueSheet.REQ_BT_PERMISSIONS) {
+            if (BluetoothRescueSheet.missingPermissions(this).isEmpty()) {
+                openBluetoothRescueSheet()
+            } else {
+                Toast.makeText(this, "Нужны разрешения Bluetooth и Геолокации", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun openBluetoothRescueSheet() {
+        BluetoothRescueSheet.show(
+            activity = this,
+            rootFrame = rootFrame,
+            dp = { dp(it) },
+            makeChip = { label, onClick -> makeGlassChip(label, onClick) }
+        )
+    }
+
     private fun reloadDesktop(force: Boolean) {
         val cfg = WidgetPrefs.load(this)
         val sig = cfg.toJson()
@@ -327,6 +351,14 @@ class LauncherActivity : Activity() {
         })
 
         col.addView(wrapWithCaption(buildNativeBatteryTelemetryCard(cfg), "Batteries", dp(128)).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(12)
+            }
+        })
+
+        col.addView(makeActionCard("🎧 Сканер Bluetooth (TWS / без имени)", "Ловит скрытые наушники на кастоме и делает пару напрямую") {
+            openBluetoothRescueSheet()
+        }.apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = dp(12)
             }
@@ -1420,6 +1452,19 @@ class LauncherActivity : Activity() {
             grid.addView(tile)
         }
         panel.addView(grid)
+
+        val btRescuePill = makeActionCard(
+            "🎧 Найти скрытые BT-наушники (TWS)",
+            "Обходит фильтр кастома: ищет Classic CoD + BLE даже без имени и сразу вяжет пару"
+        ) {
+            showControlCenter(false)
+            openBluetoothRescueSheet()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(10)
+            }
+        }
+        panel.addView(btRescuePill)
 
         scroll.addView(panel)
         overlay.addView(scroll)
