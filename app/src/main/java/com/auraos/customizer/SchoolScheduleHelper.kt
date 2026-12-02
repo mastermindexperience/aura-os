@@ -77,7 +77,7 @@ data class ScheduleData(
                 BellSlot(4, 10 * 60 + 50, 11 * 60 + 30),
                 BellSlot(5, 11 * 60 + 40, 12 * 60 + 20),
                 BellSlot(6, 12 * 60 + 30, 13 * 60 + 10),
-                BellSlot(7, 13 * 60 + 20, 14 * 60 + 30)
+                BellSlot(7, 13 * 60 + 20, 14 * 60)
             )
             val days = mapOf(
                 Calendar.MONDAY to listOf(
@@ -178,6 +178,7 @@ fun formatTime(totalMinutes: Int): String {
 object SchoolScheduleHelper {
     private const val PREF_NAME = "auraos_prefs"
     private const val KEY_SCHEDULE = "school_schedule_json"
+    private const val KEY_BELL7_1400_MIGRATED = "bell7_1400_migrated"
 
     val SCHOOL_DAYS = listOf(
         Calendar.MONDAY,
@@ -209,7 +210,23 @@ object SchoolScheduleHelper {
 
     fun load(context: Context): ScheduleData {
         val sp = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-        return ScheduleData.fromJson(sp.getString(KEY_SCHEDULE, null))
+        val raw = sp.getString(KEY_SCHEDULE, null)
+        var data = ScheduleData.fromJson(raw)
+        if (!sp.getBoolean(KEY_BELL7_1400_MIGRATED, false)) {
+            if (!raw.isNullOrBlank() && data.bells.size >= 7) {
+                val b7 = data.bells[6]
+                if (b7.startMin == 13 * 60 + 20 && b7.endMin == 14 * 60 + 30) {
+                    val fixedBells = data.bells.toMutableList().apply {
+                        set(6, b7.copy(endMin = 14 * 60))
+                    }
+                    data = data.copy(bells = fixedBells)
+                    sp.edit().putString(KEY_SCHEDULE, data.toJson()).putBoolean(KEY_BELL7_1400_MIGRATED, true).apply()
+                    return data
+                }
+            }
+            sp.edit().putBoolean(KEY_BELL7_1400_MIGRATED, true).apply()
+        }
+        return data
     }
 
     fun save(context: Context, data: ScheduleData): ScheduleData {
