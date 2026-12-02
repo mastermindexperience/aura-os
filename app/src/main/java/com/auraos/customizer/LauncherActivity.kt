@@ -356,7 +356,7 @@ class LauncherActivity : Activity() {
             }
         })
 
-        col.addView(makeActionCard("🎧 Сканер Bluetooth (TWS / без имени)", "Ловит скрытые наушники на кастоме и делает пару напрямую") {
+        col.addView(makeActionCard("🎧 Сканер BT / Прямой коннект", "Ловит скрытые наушники и подключает напрямую по MAC (${BluetoothRescueSheet.DEFAULT_MAC})") {
             openBluetoothRescueSheet()
         }.apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -1454,8 +1454,8 @@ class LauncherActivity : Activity() {
         panel.addView(grid)
 
         val btRescuePill = makeActionCard(
-            "🎧 Найти скрытые BT-наушники (TWS)",
-            "Обходит фильтр кастома: ищет Classic CoD + BLE даже без имени и сразу вяжет пару"
+            "🎧 BT-наушники / Прямой коннект",
+            "Прямое подключение по MAC (${BluetoothRescueSheet.DEFAULT_MAC}) + скан скрытых TWS"
         ) {
             showControlCenter(false)
             openBluetoothRescueSheet()

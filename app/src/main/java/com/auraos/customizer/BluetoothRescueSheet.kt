@@ -26,10 +26,12 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -51,6 +53,15 @@ data class ScannedBtEntry(
 object BluetoothRescueSheet {
 
     const val REQ_BT_PERMISSIONS = 4410
+    private const val PREF_NAME = "aura_bt_rescue"
+    private const val KEY_SAVED_MAC = "saved_mac"
+    const val DEFAULT_MAC = "41:42:49:8D:27:C9"
+
+    private fun normalizeMac(raw: String): String {
+        val hex = raw.uppercase().replace(Regex("[^0-9A-F]"), "")
+        if (hex.length != 12) return raw.trim().uppercase()
+        return hex.chunked(2).joinToString(":")
+    }
 
     fun missingPermissions(context: Context): Array<String> {
         val list = mutableListOf<String>()
@@ -240,6 +251,7 @@ object BluetoothRescueSheet {
                             BluetoothDevice.BOND_BONDED -> {
                                 statusTv.text = "✅ Пара создана с ${dev.address}! Подключаю аудио…"
                                 connectAudioProfiles(dev)
+                                ui.postDelayed({ if (!isClosed) connectAudioProfiles(dev) }, 1100L)
                                 Toast.makeText(activity, "✅ Пара создана! Подключаю звук…", Toast.LENGTH_LONG).show()
                             }
                             BluetoothDevice.BOND_NONE -> {
@@ -467,15 +479,114 @@ object BluetoothRescueSheet {
         card.addView(header)
 
         card.addView(TextView(activity).apply {
-            text = "Ловит аудио-гарнитуры и безымянные TWS (🎧 / 👻), которые скрывают Настройки кастомной прошивки."
+            text = "Ловит скрытые TWS и умеет подключаться напрямую по MAC, даже если поиск их не показывает."
             setTextColor(Color.parseColor("#B3FFFFFF"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
-            setPadding(0, 0, 0, dp(6))
+            setPadding(0, 0, 0, dp(8))
         })
+
+        val prefs = activity.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val savedMac = prefs.getString(KEY_SAVED_MAC, DEFAULT_MAC) ?: DEFAULT_MAC
+
+        val directBox = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(14).toFloat()
+                setColor(Color.parseColor("#2430D158"))
+                setStroke(dp(1), Color.parseColor("#6630D158"))
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8) }
+        }
+
+        val macInput = EditText(activity).apply {
+            setText(savedMac)
+            hint = "XX:XX:XX:XX:XX:XX"
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.parseColor("#66FFFFFF"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            typeface = Typeface.MONOSPACE
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            isSingleLine = true
+            background = null
+            setPadding(dp(4), dp(4), dp(8), dp(4))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+
+        fun directConnectByMac(rawMac: String) {
+            val mac = normalizeMac(rawMac)
+            if (!BluetoothAdapter.checkBluetoothAddress(mac)) {
+                statusTv.text = "❌ Неверный MAC-адрес: $mac"
+                Toast.makeText(activity, "Проверь формат MAC (например 41:42:49:8D:27:C9)", Toast.LENGTH_SHORT).show()
+                return
+            }
+            if (!adapter.isEnabled) {
+                statusTv.text = "⚠ Сначала включи Bluetooth!"
+                Toast.makeText(activity, "Включи Bluetooth", Toast.LENGTH_SHORT).show()
+                return
+            }
+
+            prefs.edit().putString(KEY_SAVED_MAC, mac).apply()
+            macInput.setText(mac)
+            stopScans()
+
+            val dev = try {
+                adapter.getRemoteDevice(mac)
+            } catch (e: Exception) {
+                statusTv.text = "❌ Ошибка getRemoteDevice: ${e.message}"
+                return
+            }
+
+            val rawName = try { dev.name } catch (_: Exception) { null }
+            recordDevice(dev, rawName ?: "Наушники (Прямой MAC)", try { dev.bluetoothClass } catch (_: Exception) { null }, -999, "Direct")
+            renderList()
+
+            val bond = try { dev.bondState } catch (_: Exception) { BluetoothDevice.BOND_NONE }
+            if (bond == BluetoothDevice.BOND_BONDED) {
+                statusTv.text = "🎧 Уже в паре — подключаю звук к $mac…"
+                connectAudioProfiles(dev)
+                ui.postDelayed({ if (!isClosed) connectAudioProfiles(dev) }, 1100L)
+                Toast.makeText(activity, "Подключаю аудио к $mac…", Toast.LENGTH_SHORT).show()
+            } else {
+                statusTv.text = "⚡ Прямой коннект (BR/EDR) к $mac…"
+                val started = try {
+                    // TRANSPORT_BREDR = 1 forces Classic Audio pairing even when inquiry hasn't seen the device
+                    val m = dev.javaClass.getMethod("createBond", Int::class.javaPrimitiveType)
+                    m.invoke(dev, 1) as? Boolean ?: false
+                } catch (_: Exception) {
+                    try { dev.createBond() } catch (_: Exception) { false }
+                }
+                if (!started) {
+                    statusTv.text = "❌ Система отклонила прямой createBond($mac). Переведи наушники в режим сопряжения и попробуй ещё раз."
+                    Toast.makeText(activity, "Включи режим сопряжения на наушниках и нажми снова", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+
+        val directBtn = TextView(activity).apply {
+            text = "⚡ Коннект"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat()
+                setColor(Color.parseColor("#30D158"))
+            }
+            setOnClickListener { directConnectByMac(macInput.text.toString()) }
+        }
+        directBox.addView(macInput)
+        directBox.addView(directBtn)
+        card.addView(directBox)
+
         card.addView(statusTv)
 
         val scroll = ScrollView(activity).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(340))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(280))
             isVerticalScrollBarEnabled = false
         }
         scroll.addView(listContainer)
