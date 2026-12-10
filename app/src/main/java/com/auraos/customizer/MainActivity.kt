@@ -2,6 +2,7 @@ package com.auraos.customizer
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.WallpaperManager
 import android.app.role.RoleManager
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
@@ -14,6 +15,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import android.provider.Settings
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
@@ -88,6 +90,30 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         webView?.onResume()
+        val cfg = WidgetPrefs.load(this)
+        if (cfg.autoKeepWallpaper) {
+            Thread { RootBridge.ensureTendiesWallpaper(this@MainActivity, forceSet = false) }.start()
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 602 && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            var name: String? = null
+            try {
+                contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) name = c.getString(0)
+                }
+            } catch (_: Exception) {}
+            val imported = TendiesRepository.importFromUri(this, uri, name)
+            if (imported != null) {
+                sendBroadcast(Intent(TendiesWallpaperService.ACTION_RELOAD_TENDIES).setPackage(packageName))
+                webView?.evaluateJavascript("window.onTendiesUpdated && window.onTendiesUpdated(true);", null)
+            } else {
+                webView?.evaluateJavascript("window.onTendiesUpdated && window.onTendiesUpdated(false);", null)
+            }
+        }
     }
 
     override fun onDestroy() {
@@ -115,8 +141,12 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun saveConfig(json: String) {
+            AppHelper.clearCache()
             val cfg = WidgetPrefs.save(this@MainActivity, json)
             WidgetRenderer.refreshAll(this@MainActivity)
+            if (cfg.autoKeepWallpaper) {
+                Thread { RootBridge.ensureTendiesWallpaper(this@MainActivity, forceSet = false) }.start()
+            }
             runOnUiThread { applyOverlayState(cfg) }
         }
 
@@ -202,7 +232,29 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
-        fun applyTweak(tweakId: String): String = RootBridge.applyTweak(tweakId)
+        fun applyTweak(tweakId: String): String = RootBridge.applyTweak(tweakId, this@MainActivity)
+
+        @JavascriptInterface
+        fun getRomTweakState(): String = RootBridge.getRomTweakStateJson(this@MainActivity)
+
+        @JavascriptInterface
+        fun getRootIsolationState(): String = RootBridge.getRootIsolationStateJson(this@MainActivity)
+
+        @JavascriptInterface
+        fun applyRootIsolation(selectedJson: String, prevJson: String): String =
+            RootBridge.applyRootIsolation(this@MainActivity, selectedJson, prevJson)
+
+        @JavascriptInterface
+        fun openAppPackage(pkg: String): Boolean {
+            return try {
+                val intent = packageManager.getLaunchIntentForPackage(pkg) ?: return false
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                runOnUiThread { startActivity(intent) }
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
 
         @JavascriptInterface
         fun setDefaultLauncher(): String {
@@ -237,6 +289,47 @@ class MainActivity : Activity() {
         fun openLauncherPreview() {
             runOnUiThread {
                 startActivity(Intent(this@MainActivity, LauncherActivity::class.java))
+            }
+        }
+
+        @JavascriptInterface
+        fun getTendiesPacks(): String = TendiesRepository.listPacksJson(this@MainActivity)
+
+        @JavascriptInterface
+        fun selectTendiesPack(id: String): Boolean {
+            TendiesRepository.setActivePackId(this@MainActivity, id)
+            sendBroadcast(Intent(TendiesWallpaperService.ACTION_RELOAD_TENDIES).setPackage(packageName))
+            return true
+        }
+
+        @JavascriptInterface
+        fun importTendiesFile() {
+            runOnUiThread {
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                }
+                @Suppress("DEPRECATION")
+                startActivityForResult(intent, 602)
+            }
+        }
+
+        @JavascriptInterface
+        fun applyTendiesWallpaper() {
+            runOnUiThread {
+                try {
+                    val intent = Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).apply {
+                        putExtra(
+                            WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
+                            ComponentName(this@MainActivity, TendiesWallpaperService::class.java)
+                        )
+                    }
+                    startActivity(intent)
+                } catch (_: Exception) {
+                    try {
+                        startActivity(Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER))
+                    } catch (_: Exception) {}
+                }
             }
         }
 

@@ -13,17 +13,31 @@ import android.service.notification.StatusBarNotification
 
 class AuraNotificationListener : NotificationListenerService() {
 
+    private var lastNotifKey = ""
+    private var lastNotifTimeMs = 0L
+
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         sbn ?: return
         if (sbn.packageName == packageName) return
         val cfg = WidgetPrefs.load(this)
         if (!cfg.islandEnabled) return
 
-        val extras = sbn.notification?.extras ?: return
+        val notification = sbn.notification ?: return
+        val extras = notification.extras ?: return
         val isMedia = extras.containsKey(Notification.EXTRA_MEDIA_SESSION)
+        val isOngoing = sbn.isOngoing ||
+            (notification.flags and (Notification.FLAG_ONGOING_EVENT or Notification.FLAG_FOREGROUND_SERVICE)) != 0
+        if (isOngoing && !isMedia) return
+
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
         val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
         if (title.isEmpty() && text.isEmpty()) return
+
+        val now = System.currentTimeMillis()
+        val key = "${sbn.packageName}|$title|$text"
+        if (!isMedia && key == lastNotifKey && (now - lastNotifTimeMs) < 2000L) return
+        lastNotifKey = key
+        lastNotifTimeMs = now
 
         val appLabel = try {
             val ai = packageManager.getApplicationInfo(sbn.packageName, 0)

@@ -13,4 +13,5 @@
     <string name="widget_stack_desc">Широкий виджет 4×2: время, дата, заряд и заметка</string>
     <string name="widget_dock_desc">Нижняя стеклянная панель iOS Dock с 1–4 закреплёнными приложениями</string>
     <string name="widget_lessons_desc">Живой виджет уроков (08:00–14:00): сам переключает текущий урок, перемену и следующие пары по времени</string>
+    <string name="tendies_wallpaper_desc">Интерактивные iOS PosterBoard (.tendies) обои с анимацией разблокировки и 0% расхода в фоне</string>
 </resources>

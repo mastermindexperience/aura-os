@@ -17,9 +17,19 @@ data class WidgetConfig(
     val updateRepo: String = "mastermindexperience/aura-os",
     val dockTheme: String = "liquid_glass",
     val dockApps: List<String> = emptyList(),
-    val iconPack: String = "ios15",
+    val iconPack: String = "ios26",
     val customLabels: Map<String, String> = emptyMap(),
-    val hiddenApps: List<String> = emptyList()
+    val hiddenApps: List<String> = emptyList(),
+    // v3.0.0 Mega Customization
+    val autoKeepWallpaper: Boolean = true,
+    val tendiesParticles: Boolean = true,
+    val gridCols: Int = 4,
+    val iconSizeDp: Int = 58,
+    val hideIconLabels: Boolean = false,
+    val dockStyle: String = "pill",       // pill | floating | hidden
+    val headerWidget: String = "none",    // none | pixel_glance | nothing_matrix
+    val wallpaperDim: Int = 0,            // 0 | 20 | 40
+    val islandStyle: String = "ios"       // ios | nothing | pixel
 ) {
     fun toJson(): String = JSONObject().apply {
         put("widgetType", widgetType)
@@ -37,6 +47,15 @@ data class WidgetConfig(
         put("iconPack", iconPack)
         put("customLabels", JSONObject(customLabels))
         put("hiddenApps", JSONArray(hiddenApps))
+        put("autoKeepWallpaper", autoKeepWallpaper)
+        put("tendiesParticles", tendiesParticles)
+        put("gridCols", gridCols)
+        put("iconSizeDp", iconSizeDp)
+        put("hideIconLabels", hideIconLabels)
+        put("dockStyle", dockStyle)
+        put("headerWidget", headerWidget)
+        put("wallpaperDim", wallpaperDim)
+        put("islandStyle", islandStyle)
     }.toString()
 
     companion object {
@@ -83,9 +102,18 @@ data class WidgetConfig(
                     updateRepo = j.optString("updateRepo", "mastermindexperience/aura-os"),
                     dockTheme = j.optString("dockTheme", "liquid_glass"),
                     dockApps = apps,
-                    iconPack = j.optString("iconPack", "ios15"),
+                    iconPack = j.optString("iconPack", "ios26"),
                     customLabels = labels,
-                    hiddenApps = hidden.distinct()
+                    hiddenApps = hidden,
+                    autoKeepWallpaper = j.optBoolean("autoKeepWallpaper", true),
+                    tendiesParticles = j.optBoolean("tendiesParticles", true),
+                    gridCols = j.optInt("gridCols", 4).coerceIn(4, 5),
+                    iconSizeDp = j.optInt("iconSizeDp", 58).coerceIn(48, 68),
+                    hideIconLabels = j.optBoolean("hideIconLabels", false),
+                    dockStyle = j.optString("dockStyle", "pill"),
+                    headerWidget = j.optString("headerWidget", "none"),
+                    wallpaperDim = j.optInt("wallpaperDim", 0).coerceIn(0, 60),
+                    islandStyle = j.optString("islandStyle", "ios")
                 )
             } catch (_: Exception) {
                 WidgetConfig()
@@ -101,20 +129,27 @@ object WidgetPrefs {
     fun load(context: Context): WidgetConfig {
         val sp = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
         val cfg = WidgetConfig.fromJson(sp.getString(KEY_CONFIG, null))
-        return if (cfg.dockApps.isEmpty()) {
-            cfg.copy(dockApps = AppHelper.resolveDefaultDockApps(context))
-        } else {
-            cfg
+        if (cfg.dockApps.isEmpty()) {
+            val defaults = AppHelper.resolveDefaultDockApps(context)
+            if (defaults.isNotEmpty()) {
+                val updated = cfg.copy(dockApps = defaults)
+                save(context, updated)
+                return updated
+            }
         }
+        return cfg
     }
 
     fun save(context: Context, json: String): WidgetConfig {
-        val parsed = WidgetConfig.fromJson(json)
+        val cfg = WidgetConfig.fromJson(json)
+        save(context, cfg)
+        return cfg
+    }
+
+    fun save(context: Context, cfg: WidgetConfig) {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
             .edit()
-            .putString(KEY_CONFIG, parsed.toJson())
+            .putString(KEY_CONFIG, cfg.toJson())
             .apply()
-        AppHelper.clearCache()
-        return parsed
     }
 }

@@ -14,9 +14,18 @@
     updateRepo: 'mastermindexperience/aura-os',
     dockTheme: 'liquid_glass',
     dockApps: [],
-    iconPack: 'ios15',
+    iconPack: 'ios26',
     customLabels: {},
-    hiddenApps: []
+    hiddenApps: [],
+    autoKeepWallpaper: true,
+    tendiesParticles: true,
+    gridCols: 4,
+    iconSizeDp: 58,
+    hideIconLabels: false,
+    dockStyle: 'pill',
+    headerWidget: 'none',
+    wallpaperDim: 0,
+    islandStyle: 'ios'
   };
 
   const MOCK_APPS = [
@@ -104,6 +113,9 @@
   const chkShowBat = document.getElementById('opt-show-bat');
   const chkIsland = document.getElementById('opt-island');
   const chkHomeBar = document.getElementById('opt-homebar');
+  const chkAutoWp = document.getElementById('opt-auto-wallpaper');
+  const chkParticles = document.getElementById('opt-tendies-particles');
+  const chkHideLabels = document.getElementById('opt-hide-labels');
   const repoInput = document.getElementById('opt-update-repo');
   const clockStyleRow = document.getElementById('clock-style-row');
   const dockConfigCard = document.getElementById('dock-config-card');
@@ -122,6 +134,24 @@
     document.querySelectorAll('#icon-pack-group [data-iconpack]').forEach(btn => {
       btn.classList.toggle('is-active', btn.dataset.iconpack === state.iconPack);
     });
+    document.querySelectorAll('#grid-cols-group [data-gridcols]').forEach(btn => {
+      btn.classList.toggle('is-active', Number(btn.dataset.gridcols) === Number(state.gridCols || 4));
+    });
+    document.querySelectorAll('#icon-size-group [data-iconsize]').forEach(btn => {
+      btn.classList.toggle('is-active', Number(btn.dataset.iconsize) === Number(state.iconSizeDp || 58));
+    });
+    document.querySelectorAll('#dock-style-group [data-dockstyle]').forEach(btn => {
+      btn.classList.toggle('is-active', btn.dataset.dockstyle === (state.dockStyle || 'pill'));
+    });
+    document.querySelectorAll('#header-widget-group [data-headerwidget]').forEach(btn => {
+      btn.classList.toggle('is-active', btn.dataset.headerwidget === (state.headerWidget || 'none'));
+    });
+    document.querySelectorAll('#wallpaper-dim-group [data-wpdim]').forEach(btn => {
+      btn.classList.toggle('is-active', Number(btn.dataset.wpdim) === Number(state.wallpaperDim || 0));
+    });
+    document.querySelectorAll('#island-style-group [data-islandstyle]').forEach(btn => {
+      btn.classList.toggle('is-active', btn.dataset.islandstyle === (state.islandStyle || 'ios'));
+    });
     document.querySelectorAll('#accent-group [data-color]').forEach(btn => {
       btn.classList.toggle('is-active', btn.dataset.color.toUpperCase() === state.accent.toUpperCase());
     });
@@ -132,6 +162,9 @@
     chkShowBat.checked = !!state.showBattery;
     chkIsland.checked = !!state.islandEnabled;
     chkHomeBar.checked = !!state.homeBarEnabled;
+    if (chkAutoWp) chkAutoWp.checked = state.autoKeepWallpaper !== false;
+    if (chkParticles) chkParticles.checked = state.tendiesParticles !== false;
+    if (chkHideLabels) chkHideLabels.checked = !!state.hideIconLabels;
     noteInput.value = state.note || '';
     repoInput.value = state.updateRepo || '';
     if (hasBridge() && typeof window.AndroidBridge.getAppVersion === 'function') {
@@ -342,8 +375,56 @@
     saveState(false);
     loadInstalledApps();
     renderDockSlots();
-    showToast(state.iconPack === 'ios15' ? 'Включён пак иконок iOS 15' : 'Включены системные иконки');
+    showToast(
+      state.iconPack === 'ios26' ? 'Включены иконки iOS 26 Стекло (Ч/Б)' :
+      state.iconPack === 'nothing' ? 'Включены иконки Nothing OS' :
+      state.iconPack === 'pixel' ? 'Включены иконки Pixel Material You' :
+      state.iconPack === 'ios15' ? 'Включён пак иконок iOS 15' :
+      'Включены системные иконки'
+    );
   });
+
+  function bindPillGroup(id, attr, stateKey, parseNum = false, msg = 'Обновлено') {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener('click', e => {
+      const btn = e.target.closest(`[data-${attr}]`);
+      if (!btn) return;
+      const raw = btn.dataset[attr];
+      state[stateKey] = parseNum ? Number(raw) : raw;
+      syncControlsFromState();
+      saveState(false);
+      showToast(msg);
+    });
+  }
+  bindPillGroup('grid-cols-group', 'gridcols', 'gridCols', true, 'Сетка рабочего стола обновлена');
+  bindPillGroup('icon-size-group', 'iconsize', 'iconSizeDp', true, 'Размер иконок обновлён');
+  bindPillGroup('dock-style-group', 'dockstyle', 'dockStyle', false, 'Стиль Дока обновлён');
+  bindPillGroup('header-widget-group', 'headerwidget', 'headerWidget', false, 'Шапка рабочего стола обновлена');
+  bindPillGroup('wallpaper-dim-group', 'wpdim', 'wallpaperDim', true, 'Затемнение обоев обновлено');
+  bindPillGroup('island-style-group', 'islandstyle', 'islandStyle', false, 'Стиль Dynamic Island обновлён');
+
+  if (chkAutoWp) {
+    chkAutoWp.addEventListener('change', () => {
+      state.autoKeepWallpaper = chkAutoWp.checked;
+      saveState(false);
+      showToast(chkAutoWp.checked ? 'Авто-возврат обоев MINECRAFT включён' : 'Авто-возврат обоев выключен');
+    });
+  }
+  if (chkParticles) {
+    chkParticles.addEventListener('change', () => {
+      state.tendiesParticles = chkParticles.checked;
+      saveState(false);
+      showToast(chkParticles.checked ? 'Частицы тотема включены' : 'Частицы отключены');
+    });
+  }
+  if (chkHideLabels) {
+    chkHideLabels.addEventListener('change', () => {
+      state.hideIconLabels = chkHideLabels.checked;
+      saveState(false);
+      showToast(chkHideLabels.checked ? 'Подписи под иконками скрыты' : 'Подписи иконок показаны');
+    });
+  }
 
   document.getElementById('btn-set-launcher').addEventListener('click', () => {
     if (hasBridge() && typeof window.AndroidBridge.setDefaultLauncher === 'function') {
@@ -602,6 +683,7 @@
       else p.removeAttribute('tabindex');
     });
     if (targetId === 'panel-battery') refreshTelemetry();
+    if (targetId === 'panel-tweaks') refreshRootIsolationState();
   }
 
   tabs.forEach((tab, idx) => {
@@ -638,10 +720,36 @@
   }
 
   const PRESETS = {
-    'amoled-minimal': { widgetType: 'clock', theme: 'oled', accent: '#0A84FF', clockStyle: 'digital', note: 'AMOLED • Zero Drain' },
-    'cupertino-light': { widgetType: 'calendar', theme: 'light', accent: '#FF375F', note: 'Важные дела дня' },
-    'swiss-analog': { widgetType: 'clock', theme: 'dark', accent: '#FF9F0A', clockStyle: 'analog', note: 'Swiss Minimal' },
-    'sunset-stack': { widgetType: 'stack', theme: 'sunset', accent: '#BF5AF2', note: 'Infinix Note 30 Pro' }
+    'ios26-liquid': {
+      widgetType: 'dock', theme: 'liquid_glass', dockTheme: 'liquid_glass', accent: '#FF9F0A',
+      clockStyle: 'analog', iconPack: 'ios26', gridCols: 4, iconSizeDp: 58,
+      dockStyle: 'pill', headerWidget: 'none', hideIconLabels: false, islandStyle: 'ios',
+      note: 'iOS 26 Liquid Glass'
+    },
+    'nothing-os': {
+      widgetType: 'clock', theme: 'oled', dockTheme: 'oled', accent: '#FF2A36',
+      clockStyle: 'digital', iconPack: 'nothing', gridCols: 4, iconSizeDp: 58,
+      dockStyle: 'floating', headerWidget: 'nothing_matrix', hideIconLabels: true, islandStyle: 'nothing',
+      note: 'Nothing OS • Dot Matrix'
+    },
+    'pixel-you': {
+      widgetType: 'stack', theme: 'liquid_glass', dockTheme: 'glass_dark', accent: '#0A84FF',
+      clockStyle: 'digital', iconPack: 'pixel', gridCols: 5, iconSizeDp: 54,
+      dockStyle: 'pill', headerWidget: 'pixel_glance', hideIconLabels: false, islandStyle: 'pixel',
+      note: 'Pixel Material You'
+    },
+    'amoled-minimal': {
+      widgetType: 'clock', theme: 'oled', dockTheme: 'oled', accent: '#0A84FF',
+      clockStyle: 'digital', iconPack: 'ios26', gridCols: 4, iconSizeDp: 52,
+      dockStyle: 'floating', headerWidget: 'none', hideIconLabels: true, islandStyle: 'ios',
+      note: 'AMOLED • Zero Drain'
+    },
+    'cupertino-light': {
+      widgetType: 'calendar', theme: 'light', dockTheme: 'glass_light', accent: '#FF375F',
+      clockStyle: 'analog', iconPack: 'ios15', gridCols: 4, iconSizeDp: 58,
+      dockStyle: 'pill', headerWidget: 'none', hideIconLabels: false, islandStyle: 'ios',
+      note: 'Cupertino Light'
+    }
   };
 
   presetsDialog.addEventListener('click', e => {
@@ -672,6 +780,223 @@
       showToast(`Превью: твик "${tweakId}" выполняется через su на телефоне`);
     }
   });
+
+  // Root Isolation / Magisk DenyList Manager
+  const rootHideStatusEl = document.getElementById('root-hide-status');
+  const rootHideModulesEl = document.getElementById('root-hide-modules');
+  const btnOpenRootHide = document.getElementById('btn-open-root-hide');
+  const btnOpenHma = document.getElementById('btn-open-hma');
+  const rootHideDialog = document.getElementById('root-hide-dialog');
+  const rootHideSearch = document.getElementById('root-hide-search');
+  const rootHideList = document.getElementById('root-hide-list');
+  const btnRootHideApply = document.getElementById('btn-root-hide-apply');
+
+  let rootIsolationState = {
+    hasRoot: false,
+    rootType: 'none',
+    zygiskEnabled: false,
+    denyListEnforced: false,
+    shamikoActive: false,
+    hmaInstalled: false,
+    hmaPackage: '',
+    protectedApps: [],
+    modules: []
+  };
+  let rootSelectedSet = new Set();
+  let rootInitialSet = new Set();
+
+  function updateRootApplyButton() {
+    if (btnRootHideApply) {
+      btnRootHideApply.textContent = `Применить защиту (${rootSelectedSet.size})`;
+    }
+  }
+
+  function refreshRootIsolationState() {
+    if (!rootHideStatusEl) return;
+    if (!hasBridge() || typeof window.AndroidBridge.getRootIsolationState !== 'function') {
+      rootHideStatusEl.textContent = 'На телефоне покажет статус Magisk / Zygisk / DenyList / Shamiko / HMA.';
+      btnOpenRootHide.textContent = `Выбрать программы (${rootSelectedSet.size})`;
+      return;
+    }
+    setTimeout(() => {
+      try {
+        const data = JSON.parse(window.AndroidBridge.getRootIsolationState());
+        rootIsolationState = data;
+        const prot = Array.isArray(data.protectedApps) ? data.protectedApps : [];
+        rootSelectedSet = new Set(prot);
+        rootInitialSet = new Set(prot);
+        btnOpenRootHide.textContent = `Выбрать программы (${prot.length})`;
+
+        if (!data.hasRoot) {
+          rootHideStatusEl.textContent = 'Root-доступ не выдан (выдай права в Magisk / KernelSU).';
+          rootHideModulesEl.textContent = '';
+        } else {
+          const rName = data.rootType === 'magisk'
+            ? `Magisk ${data.magiskVer || ''}`.trim()
+            : data.rootType === 'kernelsu' ? 'KernelSU' : data.rootType;
+          const zyg = data.rootType === 'magisk' ? (data.zygiskEnabled ? 'Zygisk: Вкл' : 'Zygisk: Выкл') : '';
+          const dl = data.rootType === 'magisk'
+            ? (data.shamikoActive ? 'Shamiko: Активен' : (data.denyListEnforced ? 'DenyList: Вкл' : 'DenyList: Выкл'))
+            : 'Изоляция модулей ROM';
+          rootHideStatusEl.textContent = [rName, zyg, dl, `Скрыто: ${prot.length}`].filter(Boolean).join(' • ');
+
+          const mods = Array.isArray(data.modules) ? data.modules : [];
+          const hmaText = data.hmaInstalled ? 'Hide My Applist: установлен' : 'Hide My Applist: не найден';
+          rootHideModulesEl.textContent = mods.length
+            ? `${hmaText} • Модули: ${mods.join(', ')}`
+            : hmaText;
+        }
+        if (btnOpenHma) {
+          btnOpenHma.hidden = !data.hmaInstalled;
+        }
+      } catch (_) {
+        rootHideStatusEl.textContent = 'Не удалось проверить статус Root-защиты';
+      }
+    }, 20);
+  }
+
+  function renderRootHideList(query = '') {
+    if (!rootHideList) return;
+    rootHideList.innerHTML = '';
+    const q = query.trim().toLowerCase();
+    const sorted = [...installedApps].sort((a, b) => {
+      const as = rootSelectedSet.has(a.pkg) ? 0 : 1;
+      const bs = rootSelectedSet.has(b.pkg) ? 0 : 1;
+      if (as !== bs) return as - bs;
+      return a.label.localeCompare(b.label);
+    });
+    const filtered = sorted.filter(a =>
+      !q || a.label.toLowerCase().includes(q) || a.pkg.toLowerCase().includes(q)
+    );
+    for (const app of filtered) {
+      const row = document.createElement('label');
+      row.className = 'app-pick-row';
+      row.style.justifyContent = 'space-between';
+
+      const left = document.createElement('div');
+      left.style.display = 'flex';
+      left.style.alignItems = 'center';
+      left.style.gap = '10px';
+      left.style.minWidth = '0';
+
+      if (app.icon) {
+        const img = document.createElement('img');
+        img.src = app.icon;
+        img.alt = '';
+        left.appendChild(img);
+      }
+
+      const txtWrap = document.createElement('div');
+      txtWrap.style.minWidth = '0';
+      const title = document.createElement('div');
+      title.textContent = app.label;
+      title.style.fontWeight = '600';
+      title.style.overflow = 'hidden';
+      title.style.textOverflow = 'ellipsis';
+      title.style.whiteSpace = 'nowrap';
+      const sub = document.createElement('div');
+      sub.textContent = app.pkg;
+      sub.style.fontSize = '0.72rem';
+      sub.style.opacity = '0.65';
+      sub.style.overflow = 'hidden';
+      sub.style.textOverflow = 'ellipsis';
+      sub.style.whiteSpace = 'nowrap';
+      txtWrap.appendChild(title);
+      txtWrap.appendChild(sub);
+      left.appendChild(txtWrap);
+
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = rootSelectedSet.has(app.pkg);
+      cb.dataset.rootPkg = app.pkg;
+      cb.addEventListener('change', () => {
+        if (cb.checked) rootSelectedSet.add(app.pkg);
+        else rootSelectedSet.delete(app.pkg);
+        updateRootApplyButton();
+      });
+
+      row.appendChild(left);
+      row.appendChild(cb);
+      rootHideList.appendChild(row);
+    }
+    updateRootApplyButton();
+  }
+
+  document.getElementById('btn-refresh-root-hide').addEventListener('click', () => {
+    refreshRootIsolationState();
+    showToast('Статус Root-защиты обновлён');
+  });
+
+  btnOpenRootHide.addEventListener('click', () => {
+    if (!installedApps.length) loadInstalledApps();
+    rootHideSearch.value = '';
+    renderRootHideList('');
+    if (!rootHideDialog.open) rootHideDialog.showModal();
+  });
+
+  rootHideSearch.addEventListener('input', () => renderRootHideList(rootHideSearch.value));
+
+  document.getElementById('btn-root-hide-banks').addEventListener('click', () => {
+    const bankPatterns = [
+      'sberbank', 'tinkoff', 'tbank', 'vtb', 'alfabank', 'raiffeisen', 'gazprombank',
+      'ozon', 'wb.', 'wildberries', 'gosuslugi', 'rostel', 'nalog', 'mirpay',
+      'sbp', 'wallet', 'pay', 'bank', 'brawlstars', 'supercell', 'mihoyo', 'roblox'
+    ];
+    let added = 0;
+    for (const app of installedApps) {
+      const hay = `${app.pkg} ${app.label}`.toLowerCase();
+      if (bankPatterns.some(p => hay.includes(p)) && !rootSelectedSet.has(app.pkg)) {
+        rootSelectedSet.add(app.pkg);
+        added++;
+      }
+    }
+    renderRootHideList(rootHideSearch.value);
+    showToast(added ? `Отмечено ещё ${added} прил.` : 'Подходящие приложения уже отмечены');
+  });
+
+  document.getElementById('btn-root-hide-clear').addEventListener('click', () => {
+    rootSelectedSet.clear();
+    renderRootHideList(rootHideSearch.value);
+  });
+
+  btnRootHideApply.addEventListener('click', () => {
+    const selectedArr = Array.from(rootSelectedSet);
+    const prevArr = Array.from(rootInitialSet);
+    if (!hasBridge() || typeof window.AndroidBridge.applyRootIsolation !== 'function') {
+      rootHideDialog.close();
+      showToast(`Превью: изоляция применится к ${selectedArr.length} приложениям`);
+      return;
+    }
+    btnRootHideApply.disabled = true;
+    btnRootHideApply.textContent = 'Применяю…';
+    setTimeout(() => {
+      try {
+        const res = JSON.parse(
+          window.AndroidBridge.applyRootIsolation(JSON.stringify(selectedArr), JSON.stringify(prevArr))
+        );
+        showToast(res.message || (res.ok ? 'Защита применена' : 'Ошибка'));
+        if (res.ok) {
+          rootHideDialog.close();
+          refreshRootIsolationState();
+        }
+      } catch (_) {
+        showToast('Ошибка применения защиты Root');
+      } finally {
+        btnRootHideApply.disabled = false;
+        updateRootApplyButton();
+      }
+    }, 20);
+  });
+
+  if (btnOpenHma) {
+    btnOpenHma.addEventListener('click', () => {
+      if (hasBridge() && typeof window.AndroidBridge.openAppPackage === 'function' && rootIsolationState.hmaPackage) {
+        window.AndroidBridge.openAppPackage(rootIsolationState.hmaPackage);
+      } else {
+        showToast('Hide My Applist не найден');
+      }
+    });
+  }
 
   document.getElementById('btn-refresh-stats').addEventListener('click', () => {
     refreshTelemetry();
@@ -828,8 +1153,71 @@
     }
   });
 
+  // Tendies (.tendies iOS PosterBoard Live Wallpaper)
+  const tendiesGroup = document.getElementById('tendies-packs-group');
+  function renderTendiesPacks() {
+    if (!tendiesGroup) return;
+    let packs = [{ id: 'minecraft', name: 'Minecraft 3D (iOS Poster)', active: true }];
+    if (hasBridge() && typeof window.AndroidBridge.getTendiesPacks === 'function') {
+      try {
+        packs = JSON.parse(window.AndroidBridge.getTendiesPacks()) || packs;
+      } catch (_) {}
+    }
+    tendiesGroup.innerHTML = '';
+    for (const p of packs) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'pill-opt' + (p.active ? ' is-active' : '');
+      btn.dataset.tendiesId = p.id;
+      btn.textContent = p.name;
+      tendiesGroup.appendChild(btn);
+    }
+  }
+
+  if (tendiesGroup) {
+    tendiesGroup.addEventListener('click', e => {
+      const btn = e.target.closest('[data-tendies-id]');
+      if (!btn) return;
+      const id = btn.dataset.tendiesId;
+      if (hasBridge() && typeof window.AndroidBridge.selectTendiesPack === 'function') {
+        window.AndroidBridge.selectTendiesPack(id);
+      }
+      renderTendiesPacks();
+      showToast('Выбран пак: ' + btn.textContent);
+    });
+  }
+
+  const btnApplyTendies = document.getElementById('btn-apply-tendies');
+  if (btnApplyTendies) {
+    btnApplyTendies.addEventListener('click', () => {
+      if (hasBridge() && typeof window.AndroidBridge.applyTendiesWallpaper === 'function') {
+        window.AndroidBridge.applyTendiesWallpaper();
+      } else {
+        showToast('Откроет системную установку живых обоев AuraOS (.tendies)');
+      }
+    });
+  }
+
+  const btnImportTendies = document.getElementById('btn-import-tendies');
+  if (btnImportTendies) {
+    btnImportTendies.addEventListener('click', () => {
+      if (hasBridge() && typeof window.AndroidBridge.importTendiesFile === 'function') {
+        window.AndroidBridge.importTendiesFile();
+      } else {
+        showToast('На телефоне откроет выбор файла .tendies');
+      }
+    });
+  }
+
+  window.onTendiesUpdated = function (ok) {
+    renderTendiesPacks();
+    showToast(ok ? 'Пак .tendies импортирован! Нажми «Установить живые обои»' : 'Не удалось прочитать файл .tendies');
+  };
+
   loadInitialState();
   syncControlsFromState();
+  renderTendiesPacks();
+  refreshRootIsolationState();
   startTicker();
   if (hasBridge() && typeof window.AndroidBridge.consumeInitialTab === 'function') {
     if (window.AndroidBridge.consumeInitialTab() === 'ai') {

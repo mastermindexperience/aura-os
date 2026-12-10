@@ -264,7 +264,17 @@ object BluetoothRescueSheet {
             }
         }
 
+        val scanTimeoutRunnable = Runnable {
+            if (!isClosed) {
+                try { if (adapter.isDiscovering) adapter.cancelDiscovery() } catch (_: Exception) {}
+                try { leCallback?.let { adapter.bluetoothLeScanner?.stopScan(it) } } catch (_: Exception) {}
+                leCallback = null
+                statusTv.text = "Поиск завершён • Найдено: ${entries.size} (↻ чтобы повторить)"
+            }
+        }
+
         fun stopScans() {
+            ui.removeCallbacks(scanTimeoutRunnable)
             try { if (adapter.isDiscovering) adapter.cancelDiscovery() } catch (_: Exception) {}
             try {
                 leCallback?.let { adapter.bluetoothLeScanner?.stopScan(it) }
@@ -331,12 +341,13 @@ object BluetoothRescueSheet {
                 }
                 leCallback = cb
                 val settings = ScanSettings.Builder()
-                    .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+                    .setScanMode(ScanSettings.SCAN_MODE_BALANCED)
                     .build()
                 adapter.bluetoothLeScanner?.startScan(null, settings, cb)
             } catch (_: Exception) {
             }
 
+            ui.postDelayed(scanTimeoutRunnable, 20_000L)
             renderList()
         }
 
@@ -619,6 +630,19 @@ object BluetoothRescueSheet {
                 marginEnd = dp(14)
             }
         )
+        backdrop.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {}
+            override fun onViewDetachedFromWindow(v: View) {
+                if (!isClosed) {
+                    isClosed = true
+                    stopScans()
+                    if (receiverRegistered) {
+                        try { activity.unregisterReceiver(btReceiver) } catch (_: Exception) {}
+                        receiverRegistered = false
+                    }
+                }
+            }
+        })
         rootFrame.addView(backdrop, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         backdrop.animate().alpha(1f).setDuration(180).start()
 

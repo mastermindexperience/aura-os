@@ -20,8 +20,8 @@ android {
         applicationId = "com.auraos.customizer"
         minSdk = 29
         targetSdk = 35
-        versionCode = 16
-        versionName = "2.5.1"
+        versionCode = 31
+        versionName = "3.1.0"
     }
 
     signingConfigs {

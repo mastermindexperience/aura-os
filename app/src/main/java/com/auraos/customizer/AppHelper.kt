@@ -1,16 +1,27 @@
 package com.auraos.customizer
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.LauncherApps
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
 import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
 import android.os.Build
+import android.os.Process
+import android.os.UserHandle
+import android.os.UserManager
 import android.util.Base64
 import android.util.LruCache
 import org.json.JSONArray
@@ -20,10 +31,70 @@ import java.io.ByteArrayOutputStream
 data class LauncherAppInfo(
     val pkg: String,
     val label: String,
-    val category: String
+    val category: String,
+    val componentName: ComponentName? = null,
+    val userHandle: UserHandle? = null
 )
 
 object AppHelper {
+
+    private val excludedPkgKeywords = listOf(
+        "revanced",
+        "rvx",
+        "vanced",
+        "microg",
+        "gmscore",
+        "magisk",
+        "kernelsu",
+        "ksunext",
+        "sukisu",
+        "apatch",
+        "lsposed",
+        "edxposed",
+        "xposed",
+        "zygisk",
+        "shamiko",
+        "hidemyapplist",
+        "trickystore",
+        "playintegrity",
+        "integritycheck",
+        "keyattestation",
+        "superuser",
+        "supersu",
+        "rootchecker",
+        "rootcheck",
+        "sota.quiet"
+    )
+
+    private val excludedLabelKeywords = listOf(
+        "revanced",
+        "vanced",
+        "microg",
+        "gmscore",
+        "magisk",
+        "kernelsu",
+        "apatch",
+        "lsposed",
+        "xposed",
+        "zygisk",
+        "shamiko",
+        "hide my applist",
+        "tricky store",
+        "trickystore",
+        "play integrity",
+        "key attestation",
+        "superuser",
+        "supersu",
+        "root checker",
+        "root check"
+    )
+
+    fun isExcludedApp(pkg: String, label: String): Boolean {
+        val p = pkg.lowercase()
+        val l = label.lowercase()
+        return excludedPkgKeywords.any { p.contains(it) } ||
+            excludedLabelKeywords.any { l.contains(it) }
+    }
 
     private val iconCache = object : LruCache<String, Bitmap>(6 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
@@ -35,16 +106,63 @@ object AppHelper {
 
     fun getLauncherApps(context: Context): List<LauncherAppInfo> {
         val pm = context.packageManager
-        val mainIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        return pm.queryIntentActivities(mainIntent, 0)
-            .distinctBy { it.activityInfo.packageName }
-            .filter { it.activityInfo.packageName != context.packageName }
-            .map { ri ->
-                val pkg = ri.activityInfo.packageName
-                val label = ri.loadLabel(pm).toString()
-                LauncherAppInfo(pkg, label, categorize(pkg, label))
+        val discovered = LinkedHashMap<String, LauncherAppInfo>()
+
+        // 1. Query via LauncherApps across all user profiles (main, cloned, work)
+        try {
+            val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps
+            val userManager = context.getSystemService(Context.USER_SERVICE) as? UserManager
+            val profiles = userManager?.userProfiles ?: listOf(Process.myUserHandle())
+            if (launcherApps != null) {
+                for (profile in profiles) {
+                    val activities = try {
+                        launcherApps.getActivityList(null, profile)
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                    for (lai in activities) {
+                        val comp = lai.componentName
+                        val pkg = comp.packageName
+                        if (pkg == context.packageName) continue
+                        val label = lai.label?.toString()?.takeIf { it.isNotBlank() } ?: pkg
+                        if (isExcludedApp(pkg, label)) continue
+                        val key = "$pkg@${profile.hashCode()}"
+                        if (!discovered.containsKey(key) && !discovered.containsKey(pkg)) {
+                            val mapKey = if (profile == Process.myUserHandle()) pkg else key
+                            discovered[mapKey] = LauncherAppInfo(
+                                pkg = pkg,
+                                label = label,
+                                category = categorize(pkg, label),
+                                componentName = comp,
+                                userHandle = profile
+                            )
+                        }
+                    }
+                }
             }
-            .sortedBy { it.label.lowercase() }
+        } catch (_: Exception) {
+        }
+
+        // 2. Fallback / merge with PackageManager MATCH_ALL so nothing launchable is missed
+        val mainIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) PackageManager.MATCH_ALL else 0
+        for (ri in pm.queryIntentActivities(mainIntent, flags)) {
+            val ai = ri.activityInfo ?: continue
+            val pkg = ai.packageName
+            if (pkg == context.packageName) continue
+            if (discovered.containsKey(pkg)) continue
+            val label = ri.loadLabel(pm)?.toString()?.takeIf { it.isNotBlank() } ?: pkg
+            if (isExcludedApp(pkg, label)) continue
+            discovered[pkg] = LauncherAppInfo(
+                pkg = pkg,
+                label = label,
+                category = categorize(pkg, label),
+                componentName = ComponentName(pkg, ai.name),
+                userHandle = Process.myUserHandle()
+            )
+        }
+
+        return discovered.values.sortedBy { it.label.lowercase() }
     }
 
     fun getInstalledLauncherAppsJson(context: Context): String {
@@ -96,17 +214,33 @@ object AppHelper {
         pkg: String,
         label: String = "",
         iconPack: String = "ios15",
-        sizePx: Int = 96
+        sizePx: Int = 96,
+        accentHex: String = "#0A84FF"
     ): Bitmap? {
-        val cacheKey = "$iconPack:$sizePx:$pkg"
+        val cacheKey = "$iconPack:$sizePx:$accentHex:$pkg"
         iconCache.get(cacheKey)?.let { if (!it.isRecycled) return it }
 
         val bmp = try {
-            if (iconPack == "ios15") {
-                IosIconPack.renderIfMatched(pkg, label, sizePx)
-                    ?: drawableToSquircleBitmap(context.packageManager.getApplicationIcon(pkg), sizePx)
-            } else {
-                drawableToSquircleBitmap(context.packageManager.getApplicationIcon(pkg), sizePx)
+            when (iconPack) {
+                "ios26" -> {
+                    IosIconPack.renderIos26IfMatched(pkg, label, sizePx)
+                        ?: drawableToStyledMonochromeBitmap(context.packageManager.getApplicationIcon(pkg), sizePx, "ios26", accentHex)
+                }
+                "nothing" -> {
+                    IosIconPack.renderNothingIfMatched(pkg, label, sizePx)
+                        ?: drawableToStyledMonochromeBitmap(context.packageManager.getApplicationIcon(pkg), sizePx, "nothing", accentHex)
+                }
+                "pixel" -> {
+                    IosIconPack.renderPixelIfMatched(pkg, label, sizePx, accentHex)
+                        ?: drawableToStyledMonochromeBitmap(context.packageManager.getApplicationIcon(pkg), sizePx, "pixel", accentHex)
+                }
+                "ios15" -> {
+                    IosIconPack.renderIfMatched(pkg, label, sizePx)
+                        ?: drawableToSquircleBitmap(context.packageManager.getApplicationIcon(pkg), sizePx)
+                }
+                else -> {
+                    drawableToSquircleBitmap(context.packageManager.getApplicationIcon(pkg), sizePx)
+                }
             }
         } catch (_: Exception) {
             null
@@ -162,6 +296,81 @@ object AppHelper {
         paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
         canvas.drawBitmap(raw, 0f, 0f, paint)
         raw.recycle()
+        return output
+    }
+
+    private fun drawableToStyledMonochromeBitmap(
+        drawable: Drawable,
+        size: Int,
+        style: String,
+        accentHex: String
+    ): Bitmap {
+        val output = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(output)
+        val s = size.toFloat()
+        val rect = RectF(0f, 0f, s, s)
+        val radius = s * 0.225f
+        val isCircle = style == "nothing" || style == "pixel"
+
+        when (style) {
+            "nothing" -> IosIconPack.drawNothingCircleBg(canvas, s)
+            "pixel" -> IosIconPack.drawPixelCircleBg(canvas, s, accentHex)
+            else -> IosIconPack.drawLiquidGlassSquircle(canvas, rect, radius, s)
+        }
+
+        val clip = Path().apply {
+            if (isCircle) addCircle(s * 0.5f, s * 0.5f, s * 0.485f, Path.Direction.CW)
+            else addRoundRect(rect, radius, radius, Path.Direction.CW)
+        }
+        canvas.save()
+        canvas.clipPath(clip)
+
+        val mono = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && drawable is AdaptiveIconDrawable) {
+            drawable.monochrome
+        } else null
+
+        if (mono != null) {
+            val pad = (size * 0.08f).toInt()
+            mono.setBounds(-pad, -pad, size + pad, size + pad)
+            mono.colorFilter = PorterDuffColorFilter(Color.parseColor("#EEF2F8"), PorterDuff.Mode.SRC_IN)
+            mono.draw(canvas)
+            mono.colorFilter = null
+        } else {
+            val fgBitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val fgCanvas = Canvas(fgBitmap)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && drawable is AdaptiveIconDrawable && drawable.foreground != null) {
+                val pad = (size * 0.09f).toInt()
+                val fg = drawable.foreground
+                fg.setBounds(-pad, -pad, size + pad, size + pad)
+                fg.draw(fgCanvas)
+            } else {
+                val inset = (size * 0.18f).toInt()
+                drawable.setBounds(inset, inset, size - inset, size - inset)
+                drawable.draw(fgCanvas)
+            }
+
+            // Convert foreground to crisp silver-white monochrome glyph
+            val cm = ColorMatrix().apply {
+                setSaturation(0f)
+                val boost = floatArrayOf(
+                    1.15f, 0f, 0f, 0f, 55f,
+                    0f, 1.15f, 0f, 0f, 58f,
+                    0f, 0f, 1.18f, 0f, 65f,
+                    0f, 0f, 0f, 0.96f, 0f
+                )
+                postConcat(ColorMatrix(boost))
+            }
+            val fgPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                colorFilter = ColorMatrixColorFilter(cm)
+            }
+            canvas.drawBitmap(fgBitmap, 0f, 0f, fgPaint)
+            fgBitmap.recycle()
+        }
+
+        canvas.restore()
+        if (!isCircle) {
+            IosIconPack.drawLiquidGlassRim(canvas, rect, radius, s)
+        }
         return output
     }
 }

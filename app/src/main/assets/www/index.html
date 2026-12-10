@@ -13,8 +13,8 @@
       <div class="brand-block">
         <span class="brand-dot" aria-hidden="true"></span>
         <div>
-          <h1 class="app-title">AuraOS</h1>
-          <p class="app-subtitle" id="device-subtitle">Infinix Note 30 Pro • Infinity X</p>
+          <h1 class="app-title">AuraOS v3.1.0</h1>
+          <p class="app-subtitle" id="device-subtitle">Infinix Note 30 Pro • iOS • Pixel • Nothing</p>
         </div>
       </div>
       <div class="status-pills">
@@ -174,6 +174,7 @@
               <button type="button" class="swatch" data-color="#FF9F0A" aria-label="Янтарный" style="--sw: #FF9F0A"></button>
               <button type="button" class="swatch" data-color="#30D158" aria-label="Зелёный" style="--sw: #30D158"></button>
               <button type="button" class="swatch" data-color="#FF375F" aria-label="Коралловый" style="--sw: #FF375F"></button>
+              <button type="button" class="swatch" data-color="#FF2A36" aria-label="Nothing Красный" style="--sw: #FF2A36"></button>
               <button type="button" class="swatch" data-color="#BF5AF2" aria-label="Фиолетовый" style="--sw: #BF5AF2"></button>
               <button type="button" class="swatch" data-color="#FFFFFF" aria-label="Белый" style="--sw: #FFFFFF"></button>
             </div>
@@ -207,16 +208,103 @@
       <!-- TAB 2: iOS SYSTEM TWEAKS (ROOT / INFINITY X) -->
       <section role="tabpanel" id="panel-tweaks" aria-labelledby="tab-tweaks" class="tab-panel" hidden>
         <div class="card">
-          <h2 class="card-title">Лаунчер iOS 15 и Иконки</h2>
-          <p class="muted-text">Нативный рабочий стол на 120 Гц (~15 МБ ОЗУ): Today View с виджетами, живые обои, Док iOS, App Library и Пункт управления.</p>
+          <h2 class="card-title">Живые обои .tendies (MINECRAFT / Тотем)</h2>
+          <p class="muted-text">Нативный Android-движок для файлов <code>.tendies</code> (вместо iOS PosterBoard). При включённом авто-возврате обои MINECRAFT восстанавливаются сами через Root даже после перезагрузки или обновления APK.</p>
+
+          <label class="switch-row" for="opt-auto-wallpaper">
+            <div>
+              <strong>Авто-возврат обоев MINECRAFT</strong>
+              <p class="muted-text">Автоматически возвращает анимированные обои с тотемом, если система их сбросила.</p>
+            </div>
+            <input type="checkbox" id="opt-auto-wallpaper" checked>
+          </label>
+
+          <label class="switch-row" for="opt-tendies-particles">
+            <div>
+              <strong>Частицы и эффекты тотема</strong>
+              <p class="muted-text">Летящие частицы на локскрине и при разблокировке (0% расхода при выкл. экране).</p>
+            </div>
+            <input type="checkbox" id="opt-tendies-particles" checked>
+          </label>
+
+          <div class="control-row">
+            <span class="control-label">Выбранный пак обоев</span>
+            <div class="pill-row" id="tendies-packs-group"></div>
+          </div>
+
+          <div class="stage-actions">
+            <button type="button" class="btn-primary" data-tweak="apply_minecraft_wallpaper">Включить MINECRAFT обои (Root)</button>
+            <button type="button" class="btn-small btn-ghost" id="btn-apply-tendies">Выбор</button>
+            <button type="button" class="btn-small btn-ghost" id="btn-import-tendies">Импорт</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title">Лаунчер и Стили (iOS • Pixel • Nothing)</h2>
+          <p class="muted-text">Нативный рабочий стол на 120 Гц (~15 МБ ОЗУ): сетка, размер иконок, шапка Pixel/Nothing, Док и Пункт управления.</p>
 
           <div class="control-row">
             <span class="control-label">Стиль иконок</span>
             <div class="pill-row" id="icon-pack-group">
-              <button type="button" class="pill-opt is-active" data-iconpack="ios15">iOS 15 Пак (вектор)</button>
-              <button type="button" class="pill-opt" data-iconpack="system">Системные в сквирклах</button>
+              <button type="button" class="pill-opt" data-iconpack="ios26">iOS 26 Стекло (Ч/Б)</button>
+              <button type="button" class="pill-opt is-active" data-iconpack="ios15">iOS 15 (Цвет)</button>
+              <button type="button" class="pill-opt" data-iconpack="nothing">Nothing OS (Точки)</button>
+              <button type="button" class="pill-opt" data-iconpack="pixel">Pixel You</button>
+              <button type="button" class="pill-opt" data-iconpack="system">Системные</button>
             </div>
           </div>
+
+          <div class="control-row">
+            <span class="control-label">Сетка рабочего стола</span>
+            <div class="pill-row" id="grid-cols-group">
+              <button type="button" class="pill-opt is-active" data-gridcols="4">4 в ряд (iOS)</button>
+              <button type="button" class="pill-opt" data-gridcols="5">5 в ряд (Pixel)</button>
+            </div>
+          </div>
+
+          <div class="control-row">
+            <span class="control-label">Размер иконок</span>
+            <div class="pill-row" id="icon-size-group">
+              <button type="button" class="pill-opt" data-iconsize="52">Компакт (52)</button>
+              <button type="button" class="pill-opt is-active" data-iconsize="58">Стандарт (58)</button>
+              <button type="button" class="pill-opt" data-iconsize="64">Крупные (64)</button>
+            </div>
+          </div>
+
+          <div class="control-row">
+            <span class="control-label">Нижний Док</span>
+            <div class="pill-row" id="dock-style-group">
+              <button type="button" class="pill-opt is-active" data-dockstyle="pill">Обычный iOS</button>
+              <button type="button" class="pill-opt" data-dockstyle="floating">Парящий</button>
+              <button type="button" class="pill-opt" data-dockstyle="hidden">Скрыть</button>
+            </div>
+          </div>
+
+          <div class="control-row">
+            <span class="control-label">Шапка на главном экране</span>
+            <div class="pill-row" id="header-widget-group">
+              <button type="button" class="pill-opt is-active" data-headerwidget="none">Без шапки</button>
+              <button type="button" class="pill-opt" data-headerwidget="pixel_glance">Pixel На виду</button>
+              <button type="button" class="pill-opt" data-headerwidget="nothing_matrix">Nothing Матрица</button>
+            </div>
+          </div>
+
+          <div class="control-row">
+            <span class="control-label">Затемнение обоев рабочего стола</span>
+            <div class="pill-row" id="wallpaper-dim-group">
+              <button type="button" class="pill-opt is-active" data-wpdim="0">0%</button>
+              <button type="button" class="pill-opt" data-wpdim="20">20%</button>
+              <button type="button" class="pill-opt" data-wpdim="40">40%</button>
+            </div>
+          </div>
+
+          <label class="switch-row" for="opt-hide-labels">
+            <div>
+              <strong>Скрыть названия приложений</strong>
+              <p class="muted-text">Минималистичный рабочий стол без подписей под иконками.</p>
+            </div>
+            <input type="checkbox" id="opt-hide-labels">
+          </label>
 
           <div class="stage-actions">
             <button type="button" class="btn-primary" id="btn-set-launcher">Сделать лаунчером</button>
@@ -238,6 +326,15 @@
             </div>
           </div>
           <p class="muted-text">Живая пружинящая анимация как на iPhone, эквалайзер музыки, таймер, Taptic-вибрация, всплывающие уведомления и быстрый вызов Gemini.</p>
+
+          <div class="control-row">
+            <span class="control-label">Стиль Островка</span>
+            <div class="pill-row" id="island-style-group">
+              <button type="button" class="pill-opt is-active" data-islandstyle="ios">iOS Капсула</button>
+              <button type="button" class="pill-opt" data-islandstyle="nothing">Nothing Dot</button>
+              <button type="button" class="pill-opt" data-islandstyle="pixel">Pixel You</button>
+            </div>
+          </div>
 
           <label class="switch-row" for="opt-island">
             <div>
@@ -276,56 +373,153 @@
         </div>
 
         <div class="card">
-          <h2 class="card-title">Твики iOS для Project Infinity X</h2>
+          <h2 class="card-title">Мега-пак Root-твиков для Project Infinity X</h2>
+          <p class="muted-text" id="rom-tweak-status">Системные оверлеи, эффекты iOS/Pixel/Nothing, шторка, вырез камеры и питание.</p>
+
           <div class="tweak-item">
             <div class="tweak-info">
-              <h3>Плавные анимации (стиль iOS)</h3>
-              <p class="muted-text">Устанавливает масштаб анимаций 1.15× для мягкого «пружинистого» ощущения на 120 Гц.</p>
+              <h3>Чистая AMOLED Чёрная тема ОС</h3>
+              <p class="muted-text">Включает системный оверлей <code>theme.black</code> — глубокий #000 в настройках и меню.</p>
             </div>
-            <button type="button" class="btn-small" data-tweak="ios_anim">Применить</button>
+            <div class="btn-pair">
+              <button type="button" class="btn-small" data-tweak="infinity_black_on">Вкл</button>
+              <button type="button" class="btn-small btn-ghost" data-tweak="infinity_black_off">Выкл</button>
+            </div>
           </div>
 
           <div class="tweak-item">
             <div class="tweak-info">
-              <h3>Быстрые анимации (0.75×)</h3>
-              <p class="muted-text">Ускоряет отклик окон и переходов без нагрузки на CPU.</p>
+              <h3>Стоковые часы экрана блокировки</h3>
+              <p class="muted-text">Скрывает стандартные часы ROM на локскрине под кастомные обои.</p>
             </div>
-            <button type="button" class="btn-small" data-tweak="fast_anim">Применить</button>
+            <div class="btn-pair">
+              <button type="button" class="btn-small" data-tweak="infinity_hide_lockclock">Скрыть</button>
+              <button type="button" class="btn-small btn-ghost" data-tweak="infinity_show_lockclock">Показать</button>
+            </div>
           </div>
 
           <div class="tweak-item">
             <div class="tweak-info">
-              <h3>Тактильный отклик iOS (Taptic Engine)</h3>
-              <p class="muted-text">Оптимизирует системную отдачу вибромотора и жёсткий отклик нажатий через Root.</p>
+              <h3>Анимация выключения экрана</h3>
+              <p class="muted-text">Эффект старого CRT-телевизора или плавного схлопывания при нажатии Power.</p>
             </div>
-            <button type="button" class="btn-small" data-tweak="haptic_ios">Включить</button>
+            <div class="btn-pair">
+              <button type="button" class="btn-small" data-tweak="infinity_screenoff_crt">CRT</button>
+              <button type="button" class="btn-small btn-ghost" data-tweak="infinity_screenoff_scale">Scale</button>
+              <button type="button" class="btn-small btn-ghost" data-tweak="infinity_screenoff_default">Обыч.</button>
+            </div>
           </div>
 
           <div class="tweak-item">
             <div class="tweak-info">
-              <h3>Чистый статус-бар (как на iPhone)</h3>
-              <p class="muted-text">Скрывает лишние иконки (будильник, VoLTE, наушники, NFC) через <code>icon_blacklist</code>.</p>
+              <h3>Вырез фронтальной камеры (Cutout)</h3>
+              <p class="muted-text">Маскирует вырез чёрной верхней панелью или эмулирует угловой вырез.</p>
             </div>
-            <button type="button" class="btn-small" data-tweak="clean_statusbar">Включить</button>
+            <div class="btn-pair">
+              <button type="button" class="btn-small" data-tweak="infinity_cutout_default">Обыч.</button>
+              <button type="button" class="btn-small btn-ghost" data-tweak="infinity_cutout_hide">Скрыть</button>
+              <button type="button" class="btn-small btn-ghost" data-tweak="infinity_cutout_corner">Угол</button>
+            </div>
+          </div>
+
+          <div class="tweak-item">
+            <div class="tweak-info">
+              <h3>Шторка быстрых настроек (iOS / Pixel)</h3>
+              <p class="muted-text">Раздельная шторка или классическая единая + форма плиток.</p>
+            </div>
+            <div class="btn-pair">
+              <button type="button" class="btn-small" data-tweak="infinity_qs_split_on">Раздельная</button>
+              <button type="button" class="btn-small btn-ghost" data-tweak="infinity_qs_split_off">Единая</button>
+              <button type="button" class="btn-small btn-ghost" data-tweak="infinity_qs_shape_ios">iOS</button>
+              <button type="button" class="btn-small btn-ghost" data-tweak="infinity_qs_shape_circle">Круг</button>
+            </div>
+          </div>
+
+          <div class="tweak-item">
+            <div class="tweak-info">
+              <h3>Анимация зарядки и Edge Lighting</h3>
+              <p class="muted-text">Волновая анимация кабеля и подсветка краёв экрана при уведомлениях.</p>
+            </div>
+            <div class="btn-pair">
+              <button type="button" class="btn-small" data-tweak="infinity_charge_anim_on">Заряд Вкл</button>
+              <button type="button" class="btn-small btn-ghost" data-tweak="infinity_charge_anim_off">Выкл</button>
+              <button type="button" class="btn-small" data-tweak="infinity_edge_light_on">Edge Вкл</button>
+              <button type="button" class="btn-small btn-ghost" data-tweak="infinity_edge_light_off">Выкл</button>
+            </div>
+          </div>
+
+          <div class="tweak-item">
+            <div class="tweak-info">
+              <h3>Статус-бар и Сигнал (iOS / Pixel / Nothing)</h3>
+              <p class="muted-text">Очистка иконок, свайп яркости по верху экрана, счётчик и стиль сети.</p>
+            </div>
+            <div class="btn-pair">
+              <button type="button" class="btn-small" data-tweak="clean_statusbar">Чистый</button>
+              <button type="button" class="btn-small btn-ghost" data-tweak="full_statusbar">Полный</button>
+              <button type="button" class="btn-small" data-tweak="infinity_sb_bright_on">Свайп ярк.</button>
+              <button type="button" class="btn-small btn-ghost" data-tweak="infinity_signal_aa">Сеть AA</button>
+            </div>
+          </div>
+
+          <div class="tweak-item">
+            <div class="tweak-info">
+              <h3>Жесты, AoD и Taptic Engine</h3>
+              <p class="muted-text">Двойной тап для сна, Always-On Display, вибро-отклик и прозрачный бар.</p>
+            </div>
+            <div class="btn-pair">
+              <button type="button" class="btn-small" data-tweak="infinity_dt2s_on">DT2S Вкл</button>
+              <button type="button" class="btn-small btn-ghost" data-tweak="infinity_aod_on">AoD Вкл</button>
+              <button type="button" class="btn-small btn-ghost" data-tweak="infinity_aod_off">AoD Выкл</button>
+              <button type="button" class="btn-small" data-tweak="haptic_ios">Taptic</button>
+            </div>
+          </div>
+
+          <div class="tweak-item">
+            <div class="tweak-info">
+              <h3>Скорость анимаций окон</h3>
+              <p class="muted-text">От пружинистой плавности iOS (1.15×) до мгновенного отклика (0.5×).</p>
+            </div>
+            <div class="btn-pair">
+              <button type="button" class="btn-small" data-tweak="ios_anim">iOS 1.15×</button>
+              <button type="button" class="btn-small btn-ghost" data-tweak="norm_anim">1.0×</button>
+              <button type="button" class="btn-small btn-ghost" data-tweak="fast_anim">0.75×</button>
+              <button type="button" class="btn-small btn-ghost" data-tweak="ultra_fast_anim">0.5×</button>
+            </div>
           </div>
 
           <div class="tweak-item">
             <div class="tweak-info">
               <h3>120 Гц AMOLED (Helio G99)</h3>
-              <p class="muted-text">Фиксирует пиковую частоту 120 Гц или возвращает адаптивный режим для экономии батареи.</p>
+              <p class="muted-text">Фиксирует пиковую частоту 120 Гц или возвращает адаптивный режим 60–120 Гц.</p>
             </div>
             <div class="btn-pair">
               <button type="button" class="btn-small" data-tweak="hz_120">120 Гц</button>
-              <button type="button" class="btn-small btn-ghost" data-tweak="hz_auto">Авто</button>
+              <button type="button" class="btn-small btn-ghost" data-tweak="hz_auto">Авто 60–120</button>
             </div>
           </div>
 
           <div class="tweak-item">
             <div class="tweak-info">
-              <h3>Сброс всех системных твиков</h3>
-              <p class="muted-text">Возвращает стандартные анимации 1.0× и все иконки статус-бара.</p>
+              <h3>SystemUI и Сброс твиков</h3>
+              <p class="muted-text">Быстрый перезапуск интерфейса или возврат стандартных настроек ROM.</p>
             </div>
-            <button type="button" class="btn-small btn-danger" data-tweak="reset_all">Сбросить</button>
+            <div class="btn-pair">
+              <button type="button" class="btn-small btn-ghost" data-tweak="restart_systemui">Рестарт UI</button>
+              <button type="button" class="btn-small btn-danger" data-tweak="reset_all">Сбросить</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header-row">
+            <h2 class="card-title">Скрытие Root для приложений</h2>
+            <button type="button" class="chip-btn" id="btn-refresh-root-hide">Обновить</button>
+          </div>
+          <p class="muted-text" id="root-hide-status">Проверяю Magisk / KernelSU / Zygisk / DenyList…</p>
+          <p class="muted-text" id="root-hide-modules" style="font-size:0.8rem; margin-top:4px;"></p>
+          <div class="stage-actions" style="margin-top:10px;">
+            <button type="button" class="btn-primary" id="btn-open-root-hide">Выбрать программы (0)</button>
+            <button type="button" class="btn-small btn-ghost" id="btn-open-hma" hidden>Hide My Applist</button>
           </div>
         </div>
 
@@ -386,7 +580,7 @@
         <div class="card">
           <div class="card-header-row">
             <h2 class="card-title">Обновление (GitHub Releases)</h2>
-            <span class="pill" id="app-ver-pill">v2.2.0</span>
+            <span class="pill" id="app-ver-pill">v3.1.0</span>
           </div>
           <p class="muted-text">Без фоновой слежки — проверка запускается только по кнопке. При наличии Root обновление ставится в один клик поверх старой версии.</p>
 
@@ -461,21 +655,25 @@
       </form>
     </div>
     <div class="preset-list">
+      <button type="button" class="preset-item" data-preset="ios26-liquid">
+        <strong>iOS 26 Liquid Glass</strong>
+        <span>Ч/Б стеклянные иконки + жидкое стекло + оранжевый акцент</span>
+      </button>
+      <button type="button" class="preset-item" data-preset="nothing-os">
+        <strong>Nothing Phone OS</strong>
+        <span>Круглые матричные иконки + красный LED-акцент + шапка Nothing</span>
+      </button>
+      <button type="button" class="preset-item" data-preset="pixel-you">
+        <strong>Google Pixel Material You</strong>
+        <span>Сетка 5×5 + круглые цветные иконки + шапка «На виду»</span>
+      </button>
       <button type="button" class="preset-item" data-preset="amoled-minimal">
         <strong>AMOLED Minimal</strong>
-        <span>Чистый чёрный фон (#000) + синий акцент — минимум расхода батареи</span>
+        <span>Чистый чёрный фон (#000) + минимум подписей — экономия батареи</span>
       </button>
       <button type="button" class="preset-item" data-preset="cupertino-light">
         <strong>Cupertino Light</strong>
-        <span>Светлая карточка iOS + коралловый акцент для календаря и часов</span>
-      </button>
-      <button type="button" class="preset-item" data-preset="swiss-analog">
-        <strong>Swiss Analog Dark</strong>
-        <span>Тёмное стекло + аналоговые часы со стрелками</span>
-      </button>
-      <button type="button" class="preset-item" data-preset="sunset-stack">
-        <strong>Sunset Smart Stack</strong>
-        <span>Широкий виджет 4×2 с градиентом, заметкой и телеметрией</span>
+        <span>Светлая карточка iOS + цветные иконки iOS 15 + коралловый акцент</span>
       </button>
     </div>
   </dialog>
@@ -505,6 +703,26 @@
     </div>
     <p class="muted-text" id="hidden-apps-empty">Нет скрытых приложений.</p>
     <div class="app-picker-list" id="hidden-apps-list"></div>
+  </dialog>
+
+  <!-- Native Modal Dialog for Root Isolation (DenyList) -->
+  <dialog id="root-hide-dialog" aria-labelledby="root-hide-title" closedby="any">
+    <div class="dialog-head">
+      <h1 id="root-hide-title">Скрыть Root от приложений</h1>
+      <form method="dialog">
+        <button type="submit" class="chip-btn" value="close" aria-label="Закрыть">✕</button>
+      </form>
+    </div>
+    <p class="muted-text" style="margin-bottom:8px;">Выбранные приложения добавятся в Magisk DenyList (+ включится Zygisk / DenyList или режим Shamiko и перезапустятся их процессы).</p>
+    <div class="picker-controls">
+      <input type="search" id="root-hide-search" class="text-input" placeholder="Поиск приложения…">
+      <button type="button" class="btn-small btn-ghost" id="btn-root-hide-banks">Банки/Гос</button>
+      <button type="button" class="btn-small btn-ghost" id="btn-root-hide-clear">Снять</button>
+    </div>
+    <div class="app-picker-list" id="root-hide-list"></div>
+    <div class="stage-actions" style="margin-top:12px;">
+      <button type="button" class="btn-primary" id="btn-root-hide-apply">Применить защиту (0)</button>
+    </div>
   </dialog>
 
   <!-- Native Modal Dialog for AI Mentor / Remote Connection -->

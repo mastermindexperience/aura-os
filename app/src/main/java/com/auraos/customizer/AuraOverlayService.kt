@@ -212,8 +212,8 @@ class AuraOverlayService : Service() {
         )
 
         val notif = Notification.Builder(this, channelId)
-            .setContentTitle("AuraOS v2.0 активен")
-            .setContentText("Dynamic Island (Gemini) и Home Indicator")
+            .setContentTitle("AuraOS v3.0.0 активен")
+            .setContentText("Dynamic Island (iOS/Nothing/Pixel) и Home Bar")
             .setSmallIcon(R.drawable.ic_gemini_sparkle)
             .setContentIntent(openApp)
             .setOngoing(true)
@@ -225,6 +225,7 @@ class AuraOverlayService : Service() {
     private fun syncOverlays(cfg: WidgetConfig) {
         if (cfg.islandEnabled) {
             if (islandRoot == null) createIsland()
+            applyIslandTheme(cfg)
             islandRoot?.visibility = View.VISIBLE
             updateBatteryBadge()
             refreshMusicVisualState()
@@ -238,6 +239,30 @@ class AuraOverlayService : Service() {
             homeBarView?.visibility = View.VISIBLE
         } else {
             removeHomeBar()
+        }
+    }
+
+    private fun applyIslandTheme(cfg: WidgetConfig) {
+        val root = islandRoot ?: return
+        when (cfg.islandStyle) {
+            "nothing" -> {
+                root.background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(24).toFloat()
+                    setColor(Color.parseColor("#0C0D10"))
+                    setStroke(dp(1), Color.parseColor("#59FFFFFF"))
+                }
+            }
+            "pixel" -> {
+                val accent = try { Color.parseColor(cfg.accent) } catch (_: Exception) { Color.parseColor("#8AB4F8") }
+                root.background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(24).toFloat()
+                    setColor(Color.parseColor("#181D26"))
+                    setStroke(dp(1.2f), Color.argb(145, Color.red(accent), Color.green(accent), Color.blue(accent)))
+                }
+            }
+            else -> root.setBackgroundResource(R.drawable.bg_island_capsule)
         }
     }
 

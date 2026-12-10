@@ -6,15 +6,18 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.LauncherApps
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.provider.MediaStore
 import android.provider.Settings
 import android.text.Editable
@@ -66,7 +69,15 @@ class LauncherActivity : Activity() {
     private var currentPage = 1 // 0 = Today View, 1 = Home iOS, 2..N-2 = Apps, N-1 = App Library
     private var torchOn = false
     private var lastConfigSig = ""
+    private var lastAppsSig = ""
     private var lastLessonsMinuteKey = ""
+
+    private val packageChangeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            AppHelper.clearCache()
+            reloadDesktop(force = true)
+        }
+    }
 
     private val timeTickReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -79,7 +90,8 @@ class LauncherActivity : Activity() {
         override fun run() {
             if (!isForegroundResumed) return
             if (liveClockViews.isNotEmpty()) {
-                val bmp = IosIconPack.renderLiveClock(112)
+                val cfgNow = WidgetPrefs.load(this@LauncherActivity)
+                val bmp = IosIconPack.renderLiveClock(112, cfgNow.iconPack, cfgNow.accent)
                 for (iv in liveClockViews) {
                     if (iv.isAttachedToWindow) {
                         iv.setImageBitmap(bmp)
@@ -179,6 +191,19 @@ class LauncherActivity : Activity() {
 
         setContentView(rootFrame)
         AppHelper.clearCache()
+        val pkgFilter = IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_CHANGED)
+            addAction(Intent.ACTION_PACKAGE_REPLACED)
+            addDataScheme("package")
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(packageChangeReceiver, pkgFilter, Context.RECEIVER_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(packageChangeReceiver, pkgFilter)
+        }
         reloadDesktop(force = true)
         if (intent?.getBooleanExtra("open_schedule", false) == true) {
             uiHandler.postDelayed({ showScheduleSheet() }, 180L)
@@ -201,6 +226,10 @@ class LauncherActivity : Activity() {
         refreshAllLessonsCards(force = true)
         uiHandler.removeCallbacks(liveClockTick)
         uiHandler.post(liveClockTick)
+        val cfg = WidgetPrefs.load(this)
+        if (cfg.autoKeepWallpaper) {
+            bgExecutor.execute { RootBridge.ensureTendiesWallpaper(this@LauncherActivity, forceSet = false) }
+        }
     }
 
     override fun onPause() {
@@ -223,6 +252,7 @@ class LauncherActivity : Activity() {
 
     override fun onDestroy() {
         isForegroundResumed = false
+        try { unregisterReceiver(packageChangeReceiver) } catch (_: Exception) {}
         uiHandler.removeCallbacks(liveClockTick)
         bgExecutor.shutdownNow()
         super.onDestroy()
@@ -254,9 +284,9 @@ class LauncherActivity : Activity() {
 
     private fun reloadDesktop(force: Boolean) {
         val cfg = WidgetPrefs.load(this)
+        val dimAlpha = (cfg.wallpaperDim * 255 / 100).coerceIn(0, 170)
+        rootFrame.setBackgroundColor(Color.argb(dimAlpha, 0, 0, 0))
         val sig = cfg.toJson()
-        if (!force && sig == lastConfigSig) return
-        lastConfigSig = sig
 
         bgExecutor.execute {
             val rawApps = AppHelper.getLauncherApps(this)
@@ -264,12 +294,17 @@ class LauncherActivity : Activity() {
                 val custom = cfg.customLabels[app.pkg]
                 if (!custom.isNullOrBlank()) app.copy(label = custom) else app
             }
+            val appsSig = apps.joinToString("|") { "${it.pkg}:${it.label}" }
+            if (!force && sig == lastConfigSig && appsSig == lastAppsSig) return@execute
+            lastConfigSig = sig
+            lastAppsSig = appsSig
+
             for (app in apps) {
-                AppHelper.loadSquircleIcon(this, app.pkg, app.label, cfg.iconPack, 112)
+                AppHelper.loadSquircleIcon(this, app.pkg, app.label, cfg.iconPack, 112, cfg.accent)
             }
             for (pkg in cfg.dockApps) {
                 val lbl = apps.firstOrNull { it.pkg == pkg }?.label ?: ""
-                AppHelper.loadSquircleIcon(this, pkg, lbl, cfg.iconPack, 112)
+                AppHelper.loadSquircleIcon(this, pkg, lbl, cfg.iconPack, 112, cfg.accent)
             }
             uiHandler.post {
                 allApps = apps
@@ -296,13 +331,14 @@ class LauncherActivity : Activity() {
         // Page 0: Today View
         pager.addView(buildTodayViewPage(cfg))
 
-        // Page 1: iOS Home Page (Clock + Calendar 2x2, MD-Clock 4x2 Liquid Glass, 4 apps)
-        val firstRowApps = desktopApps.take(4)
+        // Page 1: Home Page (Header Widget + Clock/Calendar 2x2, Уроки, First row apps)
+        val cols = cfg.gridCols.coerceIn(4, 5)
+        val firstRowApps = desktopApps.take(cols)
         pager.addView(buildMainHomePage(cfg, firstRowApps))
 
-        // Page 2+: App pages (4x5 = 20 square icons per page)
-        val remaining = desktopApps.drop(4)
-        val chunks = if (remaining.isEmpty()) emptyList() else remaining.chunked(20)
+        // Page 2+: App pages (4x4 = 16 or 5x4 = 20 icons per page so rows never clip behind Dock)
+        val remaining = desktopApps.drop(cols)
+        val chunks = if (remaining.isEmpty()) emptyList() else remaining.chunked(cols * 4)
         for (chunk in chunks) {
             pager.addView(buildAppsOnlyPage(cfg, chunk))
         }
@@ -393,9 +429,20 @@ class LauncherActivity : Activity() {
     }
 
     private fun buildMainHomePage(cfg: WidgetConfig, apps: List<LauncherAppInfo>): View {
+        val scroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            isFillViewport = true
+        }
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(46), dp(16), dp(140))
+            setPadding(dp(16), dp(42), dp(16), dp(140))
+        }
+
+        buildHeaderWidget(cfg)?.let { hdr ->
+            col.addView(hdr, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(10) })
         }
 
         val row1 = LinearLayout(this).apply {
@@ -419,16 +466,22 @@ class LauncherActivity : Activity() {
         if (apps.isNotEmpty()) {
             col.addView(buildAppGrid(cfg, apps))
         }
-        return col
+        scroll.addView(col)
+        return scroll
     }
 
     private fun buildAppsOnlyPage(cfg: WidgetConfig, apps: List<LauncherAppInfo>): View {
+        val scroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            isFillViewport = true
+        }
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(50), dp(16), dp(140))
         }
         col.addView(buildAppGrid(cfg, apps))
-        return col
+        scroll.addView(col)
+        return scroll
     }
 
     private fun buildAppLibraryPage(cfg: WidgetConfig): View {
@@ -473,19 +526,87 @@ class LauncherActivity : Activity() {
         return scroll
     }
 
+    private fun buildHeaderWidget(cfg: WidgetConfig): View? {
+        if (cfg.headerWidget == "none") return null
+        val cal = Calendar.getInstance()
+        val tel = TelemetryHelper.collect(this, includeRootCheck = false)
+        val days = arrayOf("Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб")
+        val months = arrayOf("янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек")
+        val dateText = "${days[cal.get(Calendar.DAY_OF_WEEK) - 1]}, ${cal.get(Calendar.DAY_OF_MONTH)} ${months[cal.get(Calendar.MONTH)]}"
+
+        return when (cfg.headerWidget) {
+            "pixel_glance" -> {
+                LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(4), dp(2), dp(4), dp(2))
+                    setOnClickListener { showScheduleSheet() }
+                    addView(TextView(this@LauncherActivity).apply {
+                        text = "$dateText  •  🔋 ${tel.batteryPct}%"
+                        setTextColor(Color.WHITE)
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+                        typeface = Typeface.DEFAULT_BOLD
+                        setShadowLayer(6f, 0f, 2f, Color.parseColor("#88000000"))
+                    })
+                    addView(TextView(this@LauncherActivity).apply {
+                        text = cfg.note.ifBlank { "${tel.batteryTemp}°C • RAM ${tel.ramPct}% • Нажми для расписания" }
+                        setTextColor(Color.parseColor("#D9FFFFFF"))
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                        setShadowLayer(5f, 0f, 1.5f, Color.parseColor("#88000000"))
+                    })
+                }
+            }
+            "nothing_matrix" -> {
+                LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(14), dp(10), dp(14), dp(10))
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = dp(20).toFloat()
+                        setColor(Color.parseColor("#D80D0E12"))
+                        setStroke(dp(1), Color.parseColor("#44FFFFFF"))
+                    }
+                    setOnClickListener { showControlCenter(true) }
+                    addView(View(this@LauncherActivity).apply {
+                        layoutParams = LinearLayout.LayoutParams(dp(9), dp(9)).apply { marginEnd = dp(10) }
+                        background = GradientDrawable().apply {
+                            shape = GradientDrawable.OVAL
+                            setColor(Color.parseColor("#FF2A36"))
+                        }
+                    })
+                    addView(TextView(this@LauncherActivity).apply {
+                        text = "NOTHING  •  $dateText"
+                        setTextColor(Color.WHITE)
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                        typeface = Typeface.DEFAULT_BOLD
+                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    })
+                    addView(TextView(this@LauncherActivity).apply {
+                        text = "${tel.batteryPct}%  |  RAM ${tel.ramPct}%"
+                        setTextColor(Color.parseColor("#B8FFFFFF"))
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+                    })
+                }
+            }
+            else -> null
+        }
+    }
+
     private fun buildAppGrid(cfg: WidgetConfig, apps: List<LauncherAppInfo>): GridLayout {
         val grid = GridLayout(this).apply {
-            columnCount = 4
+            columnCount = cfg.gridCols.coerceIn(4, 5)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
         }
+        val iconPx = dp(cfg.iconSizeDp.coerceIn(48, 68))
+        val isClockPack = cfg.iconPack in listOf("ios15", "ios26", "nothing", "pixel")
         for (app in apps) {
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
-                setPadding(dp(4), dp(5), dp(4), dp(8))
+                setPadding(dp(3), dp(4), dp(3), if (cfg.hideIconLabels) dp(6) else dp(8))
                 layoutParams = GridLayout.LayoutParams().apply {
                     width = 0
                     columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
@@ -499,29 +620,30 @@ class LauncherActivity : Activity() {
             }
 
             val iv = ImageView(this).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(58), dp(58))
+                layoutParams = LinearLayout.LayoutParams(iconPx, iconPx)
                 scaleType = ImageView.ScaleType.FIT_CENTER
-                if (cfg.iconPack == "ios15" && IosIconPack.isClockIcon(app.pkg, app.label)) {
-                    setImageBitmap(IosIconPack.renderLiveClock(112))
+                if (isClockPack && IosIconPack.isClockIcon(app.pkg, app.label)) {
+                    setImageBitmap(IosIconPack.renderLiveClock(112, cfg.iconPack, cfg.accent))
                     liveClockViews.add(this)
                 } else {
-                    val bmp = AppHelper.loadSquircleIcon(this@LauncherActivity, app.pkg, app.label, cfg.iconPack, 112)
+                    val bmp = AppHelper.loadSquircleIcon(this@LauncherActivity, app.pkg, app.label, cfg.iconPack, 112, cfg.accent)
                     if (bmp != null) setImageBitmap(bmp)
                 }
             }
 
-            val tv = TextView(this).apply {
-                text = app.label
-                setTextColor(Color.WHITE)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-                gravity = Gravity.CENTER
-                setPadding(0, dp(4), 0, 0)
-            }
-
             item.addView(iv)
-            item.addView(tv)
+            if (!cfg.hideIconLabels) {
+                val tv = TextView(this).apply {
+                    text = app.label
+                    setTextColor(Color.WHITE)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, if (cfg.gridCols >= 5) 10.5f else 11.5f)
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    gravity = Gravity.CENTER
+                    setPadding(0, dp(4), 0, 0)
+                }
+                item.addView(tv)
+            }
             grid.addView(item)
         }
         return grid
@@ -529,6 +651,24 @@ class LauncherActivity : Activity() {
 
     private fun renderDock(cfg: WidgetConfig) {
         dockContainer.removeAllViews()
+        if (cfg.dockStyle == "hidden") {
+            dockContainer.visibility = View.GONE
+            return
+        }
+        dockContainer.visibility = View.VISIBLE
+        val lp = dockContainer.layoutParams as? LinearLayout.LayoutParams
+        if (lp != null) {
+            if (cfg.dockStyle == "floating") {
+                lp.marginStart = dp(18)
+                lp.marginEnd = dp(18)
+                lp.height = dp(76)
+            } else {
+                lp.marginStart = 0
+                lp.marginEnd = 0
+                lp.height = dp(82)
+            }
+            dockContainer.layoutParams = lp
+        }
         when (cfg.dockTheme) {
             "glass_light" -> dockContainer.setBackgroundResource(R.drawable.bg_dock_ios_light)
             "glass_dark" -> dockContainer.setBackgroundResource(R.drawable.bg_dock_ios_dark)
@@ -538,6 +678,8 @@ class LauncherActivity : Activity() {
         }
 
         val apps = cfg.dockApps.take(4)
+        val iconPx = dp(cfg.iconSizeDp.coerceIn(48, 64))
+        val isClockPack = cfg.iconPack in listOf("ios15", "ios26", "nothing", "pixel")
         for (pkg in apps) {
             val info = allApps.firstOrNull { it.pkg == pkg }
             val slot = FrameLayout(this).apply {
@@ -550,13 +692,13 @@ class LauncherActivity : Activity() {
                 }
             }
             val iv = ImageView(this).apply {
-                layoutParams = FrameLayout.LayoutParams(dp(58), dp(58), Gravity.CENTER)
+                layoutParams = FrameLayout.LayoutParams(iconPx, iconPx, Gravity.CENTER)
                 scaleType = ImageView.ScaleType.FIT_CENTER
-                if (cfg.iconPack == "ios15" && IosIconPack.isClockIcon(pkg, info?.label ?: "")) {
-                    setImageBitmap(IosIconPack.renderLiveClock(112))
+                if (isClockPack && IosIconPack.isClockIcon(pkg, info?.label ?: "")) {
+                    setImageBitmap(IosIconPack.renderLiveClock(112, cfg.iconPack, cfg.accent))
                     liveClockViews.add(this)
                 } else {
-                    val bmp = AppHelper.loadSquircleIcon(this@LauncherActivity, pkg, info?.label ?: "", cfg.iconPack, 112)
+                    val bmp = AppHelper.loadSquircleIcon(this@LauncherActivity, pkg, info?.label ?: "", cfg.iconPack, 112, cfg.accent)
                     if (bmp != null) setImageBitmap(bmp)
                 }
             }
@@ -1844,14 +1986,28 @@ class LauncherActivity : Activity() {
 
     private fun launchPackage(pkg: String, sourceView: View? = null) {
         try {
+            val appInfo = allApps.firstOrNull { it.pkg == pkg }
+            val opts = sourceView?.let {
+                ActivityOptions.makeClipRevealAnimation(it, 0, 0, it.width, it.height)
+            }
+            val user = appInfo?.userHandle
+            val comp = appInfo?.componentName
+            if (user != null && comp != null && user != Process.myUserHandle()) {
+                val launcherApps = getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps
+                if (launcherApps != null) {
+                    launcherApps.startMainActivity(comp, user, null, opts?.toBundle())
+                    return
+                }
+            }
             val intent = packageManager.getLaunchIntentForPackage(pkg)
             if (intent != null) {
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                if (sourceView != null) {
-                    val opts = ActivityOptions.makeClipRevealAnimation(sourceView, 0, 0, sourceView.width, sourceView.height)
-                    startActivity(intent, opts.toBundle())
-                } else {
-                    startActivity(intent)
+                if (opts != null) startActivity(intent, opts.toBundle())
+                else startActivity(intent)
+            } else if (comp != null) {
+                val launcherApps = getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps
+                if (launcherApps != null) {
+                    launcherApps.startMainActivity(comp, user ?: Process.myUserHandle(), null, opts?.toBundle())
                 }
             }
         } catch (_: Exception) {}

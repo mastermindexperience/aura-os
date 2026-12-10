@@ -4,7 +4,6 @@
 # Smooth inertial scrolling feel
 ro.min.fling_velocity=150
 ro.max.fling_velocity=12000
-persist.sys.scrollingcache=3
 
 # Reduce unnecessary logcat / debug overhead
 log.tag.stats_log=WARN
