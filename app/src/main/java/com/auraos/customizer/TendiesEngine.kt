@@ -16,9 +16,11 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.InputStream
+import java.util.IdentityHashMap
 import java.util.Locale
 import java.util.Random
 import java.util.zip.ZipInputStream
+import android.os.PowerManager
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
@@ -666,10 +668,42 @@ class TendiesSceneRenderer(private val context: Context, val scene: TendiesScene
     private var animTimeSec = 0f
     private var enableParticlesNow = true
     private var lastPrefsCheckMs = 0L
+    private val powerMgr by lazy { context.getSystemService(Context.POWER_SERVICE) as PowerManager }
+    private val cachedEmitters: List<CaEmitterLayerDef>
+    private val sortedSublayersCache = IdentityHashMap<CaLayerNode, List<CaLayerNode>>()
+    private val hasKeyframes: Boolean
 
     init {
+        val emitters = ArrayList<CaEmitterLayerDef>()
+        var anyAnim = false
+        fun indexNode(n: CaLayerNode) {
+            if (n.hidden || n.opacity <= 0.005f) return
+            if (n.animations.isNotEmpty()) anyAnim = true
+            if (n.emitters.isNotEmpty()) emitters.addAll(n.emitters)
+            if (n.sublayers.size > 1) {
+                sortedSublayersCache[n] = n.sublayers.sortedBy { it.zPosition }
+            }
+            n.sublayers.forEach { indexNode(it) }
+        }
+        scene.floatingRoot?.let { indexNode(it) }
+        cachedEmitters = emitters
+        hasKeyframes = anyAnim
+        refreshPrefs()
         preloadBitmaps()
     }
+
+    fun refreshPrefs() {
+        lastPrefsCheckMs = System.currentTimeMillis()
+        val powerSave = try { powerMgr.isPowerSaveMode } catch (_: Exception) { false }
+        enableParticlesNow = !powerSave && WidgetPrefs.load(context).tendiesParticles
+        if (!enableParticlesNow) particles.clear()
+    }
+
+    fun isTransitioning(): Boolean =
+        isScrubbing || currentProgress != targetProgress || velocity != 0f
+
+    fun needsContinuousRedraw(): Boolean =
+        isTransitioning() || hasKeyframes || (enableParticlesNow && cachedEmitters.isNotEmpty())
 
     private fun preloadBitmaps() {
         val bgDir = scene.bgDir
@@ -756,25 +790,16 @@ class TendiesSceneRenderer(private val context: Context, val scene: TendiesScene
             }
         }
 
-        // Step particles for emitters (respecting user toggle)
+        // Step particles for emitters (respecting user toggle and battery saver)
         val nowMs = System.currentTimeMillis()
-        if (nowMs - lastPrefsCheckMs > 2000L) {
-            lastPrefsCheckMs = nowMs
-            enableParticlesNow = WidgetPrefs.load(context).tendiesParticles
-            if (!enableParticlesNow) particles.clear()
+        if (nowMs - lastPrefsCheckMs > 3000L) {
+            refreshPrefs()
         }
-        if (enableParticlesNow) stepParticles(dt)
+        if (enableParticlesNow && cachedEmitters.isNotEmpty()) stepParticles(dt)
     }
 
     private fun stepParticles(dt: Float) {
-        val root = scene.floatingRoot ?: return
-        val allEmitters = mutableListOf<CaEmitterLayerDef>()
-        fun collectEmitters(n: CaLayerNode) {
-            allEmitters.addAll(n.emitters)
-            n.sublayers.forEach { collectEmitters(it) }
-        }
-        collectEmitters(root)
-        if (allEmitters.isEmpty()) return
+        if (cachedEmitters.isEmpty()) return
 
         // Update existing particles
         val it = particles.iterator()
@@ -792,10 +817,10 @@ class TendiesSceneRenderer(private val context: Context, val scene: TendiesScene
             p.scale = max(0.05f, p.scale + p.cell.scaleSpeed * dt * 0.1f)
         }
 
-        // Spawn new particles up to safe cap (26) for 60fps on Helio G99
-        val maxParticles = 26
+        // Spawn new particles up to safe cap (20) for low battery impact
+        val maxParticles = 20
         if (particles.size < maxParticles) {
-            val em = allEmitters[0]
+            val em = cachedEmitters[0]
             if (em.cells.isNotEmpty()) {
                 val totalBirthRate = em.cells.sumOf { it.birthRate.toDouble() }.toFloat().coerceAtLeast(1f)
                 val spawnPerSec = (totalBirthRate * em.speed * 0.48f).coerceIn(2f, 8f)
@@ -966,10 +991,8 @@ class TendiesSceneRenderer(private val context: Context, val scene: TendiesScene
             }
         }
 
-        // Draw sublayers sorted by zPosition
-        val sortedChildren = if (node.sublayers.size > 1) {
-            node.sublayers.sortedBy { it.zPosition }
-        } else node.sublayers
+        // Draw sublayers using pre-sorted cache (zero per-frame list allocation)
+        val sortedChildren = sortedSublayersCache[node] ?: node.sublayers
         for (child in sortedChildren) {
             drawFloatingSubtree(canvas, child, stX, stY, stScale, isInsideTarget || isTarget)
         }

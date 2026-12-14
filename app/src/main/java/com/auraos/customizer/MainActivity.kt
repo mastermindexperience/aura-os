@@ -144,7 +144,8 @@ class MainActivity : Activity() {
             AppHelper.clearCache()
             val cfg = WidgetPrefs.save(this@MainActivity, json)
             WidgetRenderer.refreshAll(this@MainActivity)
-            if (cfg.autoKeepWallpaper) {
+            sendBroadcast(Intent(TendiesWallpaperService.ACTION_REFRESH_PREFS).setPackage(packageName))
+            if (cfg.autoKeepWallpaper && !RootBridge.isTendiesWallpaperActive(this@MainActivity)) {
                 Thread { RootBridge.ensureTendiesWallpaper(this@MainActivity, forceSet = false) }.start()
             }
             runOnUiThread { applyOverlayState(cfg) }

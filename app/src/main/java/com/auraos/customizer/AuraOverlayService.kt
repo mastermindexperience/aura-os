@@ -75,6 +75,10 @@ class AuraOverlayService : Service() {
     private var timerRemainingSec: Int = 0
 
     private var eqAnimator: ValueAnimator? = null
+    private var lastEqUpdateMs = 0L
+    private var lastBatteryReadMs = 0L
+    private var cachedBatteryPct = -1
+    private var cachedCharging = false
     private val mainHandler = Handler(Looper.getMainLooper())
     private val autoCollapseRunnable = Runnable { setExpanded(false) }
 
@@ -121,10 +125,11 @@ class AuraOverlayService : Service() {
                 }
                 Intent.ACTION_POWER_CONNECTED -> {
                     tapticTap(18)
+                    updateBatteryBadge(force = true)
                     showTransientBanner("⚡ Зарядка подключена", "Питание от сети", null)
                 }
                 Intent.ACTION_POWER_DISCONNECTED -> {
-                    updateBatteryBadge()
+                    updateBatteryBadge(force = true)
                 }
             }
         }
@@ -212,7 +217,7 @@ class AuraOverlayService : Service() {
         )
 
         val notif = Notification.Builder(this, channelId)
-            .setContentTitle("AuraOS v3.0.0 активен")
+            .setContentTitle("AuraOS v3.2.0 активен")
             .setContentText("Dynamic Island (iOS/Nothing/Pixel) и Home Bar")
             .setSmallIcon(R.drawable.ic_gemini_sparkle)
             .setContentIntent(openApp)
@@ -611,20 +616,30 @@ class AuraOverlayService : Service() {
 
     private fun refreshMusicVisualState() {
         val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        val playing = am.isMusicActive && screenOn
-        eqContainer?.visibility = if (playing) View.VISIBLE else View.GONE
-        collapsedStatusText?.visibility = if (playing && timerRemainingSec <= 0) View.GONE else View.VISIBLE
-        mediaControlsRow?.visibility = if (playing || currentTrackTitle.isNotEmpty()) View.VISIBLE else View.GONE
+        val audioActive = am.isMusicActive && screenOn
+        if (!audioActive) {
+            currentTrackTitle = ""
+            currentTrackArtist = ""
+        }
+        // Only animate equalizer when a real media track is playing (never burn 120Hz overlay redraws on game SFX)
+        val hasRealMedia = audioActive && currentTrackTitle.isNotEmpty()
+        eqContainer?.visibility = if (hasRealMedia) View.VISIBLE else View.GONE
+        collapsedStatusText?.visibility = if (hasRealMedia && timerRemainingSec <= 0) View.GONE else View.VISIBLE
+        mediaControlsRow?.visibility = if (hasRealMedia || currentTrackTitle.isNotEmpty()) View.VISIBLE else View.GONE
 
-        if (playing) startEqAnimation() else stopEqAnimation()
+        if (hasRealMedia) startEqAnimation() else stopEqAnimation()
     }
 
     private fun startEqAnimation() {
         if (eqAnimator != null) return
+        lastEqUpdateMs = 0L
         eqAnimator = ValueAnimator.ofFloat(0f, 6.283f).apply {
             duration = 900
             repeatCount = ValueAnimator.INFINITE
             addUpdateListener { anim ->
+                val now = System.currentTimeMillis()
+                if (now - lastEqUpdateMs < 80L) return@addUpdateListener // ~12 FPS for minimal battery drain
+                lastEqUpdateMs = now
                 val t = anim.animatedValue as Float
                 eqBars.forEachIndexed { idx, bar ->
                     val scale = 0.45f + 0.55f * ((sin((t + idx * 1.3f).toDouble()).toFloat() + 1f) * 0.5f)
@@ -640,18 +655,23 @@ class AuraOverlayService : Service() {
         eqAnimator = null
     }
 
-    private fun updateBatteryBadge() {
-        if (timerRemainingSec > 0) return
-        val batIntent = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        val level = batIntent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
-        val scale = batIntent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
-        val pct = if (level >= 0 && scale > 0) (level * 100) / scale else 85
-        val status = batIntent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
-        val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
-            status == BatteryManager.BATTERY_STATUS_FULL
+    private fun updateBatteryBadge(force: Boolean = false) {
+        if (timerRemainingSec > 0 || !screenOn) return
+        val now = System.currentTimeMillis()
+        if (force || cachedBatteryPct < 0 || now - lastBatteryReadMs > 15_000L) {
+            lastBatteryReadMs = now
+            val batIntent = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            val level = batIntent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+            val scale = batIntent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+            cachedBatteryPct = if (level >= 0 && scale > 0) (level * 100) / scale else 85
+            val status = batIntent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+            cachedCharging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+                status == BatteryManager.BATTERY_STATUS_FULL
+        }
 
-        collapsedStatusText?.text = if (charging) "⚡$pct%" else "$pct%"
-        expandedBatteryText?.text = if (charging) "⚡$pct%" else "$pct%"
+        val label = if (cachedCharging) "⚡$cachedBatteryPct%" else "$cachedBatteryPct%"
+        collapsedStatusText?.text = label
+        expandedBatteryText?.text = label
     }
 
     private fun launchGemini() {

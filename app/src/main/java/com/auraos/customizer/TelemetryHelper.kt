@@ -38,6 +38,9 @@ data class DeviceTelemetry(
 }
 
 object TelemetryHelper {
+    @Volatile
+    private var cachedRomName: String? = null
+
     fun collect(context: Context, includeRootCheck: Boolean = true): DeviceTelemetry {
         val batteryIntent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val level = batteryIntent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
@@ -68,9 +71,11 @@ object TelemetryHelper {
             DockWidgetProvider::class.java
         ).sumOf { awm.getAppWidgetIds(ComponentName(context, it)).size }
 
-        val romName = readSystemProp("ro.infinity.version")
-            ?: readSystemProp("ro.build.display.id")
-            ?: "Android ${Build.VERSION.RELEASE}"
+        val romName = cachedRomName ?: (
+            readSystemProp("ro.infinity.version")
+                ?: readSystemProp("ro.build.display.id")
+                ?: "Android ${Build.VERSION.RELEASE}"
+            ).also { cachedRomName = it }
 
         val isRoot = if (includeRootCheck) RootBridge.hasRoot() else false
 

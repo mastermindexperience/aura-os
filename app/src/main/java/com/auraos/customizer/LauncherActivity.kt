@@ -6,7 +6,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ActivityInfo
 import android.content.pm.LauncherApps
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -33,6 +35,8 @@ import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.animation.OvershootInterpolator
 import android.view.animation.PathInterpolator
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.GridLayout
@@ -59,6 +63,8 @@ class LauncherActivity : Activity() {
     private lateinit var dockContainer: LinearLayout
     private lateinit var dotsContainer: LinearLayout
     private lateinit var spotlightOverlay: FrameLayout
+    private lateinit var spotlightBox: LinearLayout
+    private lateinit var spotlightSearchInput: EditText
     private lateinit var controlCenterOverlay: FrameLayout
     private lateinit var lockscreenOverlay: FrameLayout
 
@@ -71,6 +77,7 @@ class LauncherActivity : Activity() {
     private var lastConfigSig = ""
     private var lastAppsSig = ""
     private var lastLessonsMinuteKey = ""
+    private var lastWallpaperCheckMs = 0L
 
     private val packageChangeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -89,16 +96,20 @@ class LauncherActivity : Activity() {
     private val liveClockTick = object : Runnable {
         override fun run() {
             if (!isForegroundResumed) return
-            if (liveClockViews.isNotEmpty()) {
+            val overlayBlocking =
+                (::spotlightOverlay.isInitialized && spotlightOverlay.visibility == View.VISIBLE) ||
+                    (::controlCenterOverlay.isInitialized && controlCenterOverlay.visibility == View.VISIBLE) ||
+                    (::lockscreenOverlay.isInitialized && lockscreenOverlay.visibility == View.VISIBLE)
+            if (!overlayBlocking && liveClockViews.any { it.isAttachedToWindow && it.isShown }) {
                 val cfgNow = WidgetPrefs.load(this@LauncherActivity)
                 val bmp = IosIconPack.renderLiveClock(112, cfgNow.iconPack, cfgNow.accent)
                 for (iv in liveClockViews) {
-                    if (iv.isAttachedToWindow) {
+                    if (iv.isAttachedToWindow && iv.isShown) {
                         iv.setImageBitmap(bmp)
                     }
                 }
             }
-            refreshAllLessonsCards(force = false)
+            if (!overlayBlocking) refreshAllLessonsCards(force = false)
             uiHandler.postDelayed(this, 1000L)
         }
     }
@@ -106,6 +117,7 @@ class LauncherActivity : Activity() {
     @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT
         window.decorView.systemUiVisibility = (
@@ -116,7 +128,6 @@ class LauncherActivity : Activity() {
 
         rootFrame = FrameLayout(this)
 
-        val screenW = resources.displayMetrics.widthPixels
         pager = IosSnapPager(
             context = this,
             onPageChanged = { newPage ->
@@ -124,7 +135,8 @@ class LauncherActivity : Activity() {
                 updateDots()
             },
             onSwipeDown = { startX ->
-                if (startX > screenW * 0.55f) showControlCenter(true)
+                val curW = pager.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
+                if (startX > curW * 0.55f) showControlCenter(true)
                 else showSpotlight(true)
             }
         )
@@ -220,16 +232,31 @@ class LauncherActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) {
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
         isForegroundResumed = true
         registerReceiver(timeTickReceiver, IntentFilter(Intent.ACTION_TIME_TICK))
         reloadDesktop(force = false)
         refreshAllLessonsCards(force = true)
         uiHandler.removeCallbacks(liveClockTick)
         uiHandler.post(liveClockTick)
-        val cfg = WidgetPrefs.load(this)
-        if (cfg.autoKeepWallpaper) {
-            bgExecutor.execute { RootBridge.ensureTendiesWallpaper(this@LauncherActivity, forceSet = false) }
+        val now = System.currentTimeMillis()
+        if (now - lastWallpaperCheckMs > 60_000L) {
+            lastWallpaperCheckMs = now
+            val cfg = WidgetPrefs.load(this)
+            if (cfg.autoKeepWallpaper && !RootBridge.isTendiesWallpaperActive(this)) {
+                bgExecutor.execute { RootBridge.ensureTendiesWallpaper(this@LauncherActivity, forceSet = false) }
+            }
         }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (newConfig.orientation != Configuration.ORIENTATION_PORTRAIT) {
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
+        pager.post { pager.jumpToPage(currentPage) }
     }
 
     override fun onPause() {
@@ -1270,37 +1297,154 @@ class LauncherActivity : Activity() {
     }
 
     private fun buildSpotlightOverlay(): FrameLayout {
-        val overlay = FrameLayout(this).apply {
+        lateinit var resultsScroll: ScrollView
+        val touchSlop = ViewConfiguration.get(this).scaledTouchSlop
+        val minFlingVel = ViewConfiguration.get(this).scaledMinimumFlingVelocity
+
+        var dragStartX = 0f
+        var dragStartY = 0f
+        var draggingDismiss = false
+        var dragVelocityTracker: VelocityTracker? = null
+
+        val overlay = object : FrameLayout(this) {
+            override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+                when (ev.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        dragStartX = ev.rawX
+                        dragStartY = ev.rawY
+                        draggingDismiss = false
+                        dragVelocityTracker?.recycle()
+                        dragVelocityTracker = VelocityTracker.obtain()?.apply { addMovement(ev) }
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        dragVelocityTracker?.addMovement(ev)
+                        val dx = ev.rawX - dragStartX
+                        val dy = ev.rawY - dragStartY
+                        if (!draggingDismiss && abs(dy) > touchSlop * 1.6f && abs(dy) > abs(dx) * 1.4f) {
+                            val atTopPullDown = dy > 0f && !resultsScroll.canScrollVertically(-1)
+                            val atBottomPullUp = dy < 0f && !resultsScroll.canScrollVertically(1)
+                            val outsideScroll = ev.rawY < resultsScroll.top || ev.rawY > resultsScroll.bottom
+                            if (atTopPullDown || atBottomPullUp || outsideScroll) {
+                                draggingDismiss = true
+                                val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
+                                super.dispatchTouchEvent(cancel)
+                                cancel.recycle()
+                            }
+                        }
+                        if (draggingDismiss) {
+                            spotlightBox.translationY = dy
+                            val progress = (abs(dy) / dp(220).toFloat()).coerceIn(0f, 0.75f)
+                            alpha = 1f - progress
+                            return true
+                        }
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        if (draggingDismiss) {
+                            dragVelocityTracker?.addMovement(ev)
+                            dragVelocityTracker?.computeCurrentVelocity(1000)
+                            val vy = dragVelocityTracker?.yVelocity ?: 0f
+                            dragVelocityTracker?.recycle()
+                            dragVelocityTracker = null
+                            draggingDismiss = false
+
+                            val dy = spotlightBox.translationY
+                            val threshold = dp(84).toFloat()
+                            val flingDismiss = (dy < -dp(24) && vy < -minFlingVel * 3f) ||
+                                (dy > dp(24) && vy > minFlingVel * 3f)
+                            if (abs(dy) > threshold || flingDismiss) {
+                                val exitTarget = if (dy < 0f) -dp(220).toFloat() else dp(220).toFloat()
+                                spotlightBox.animate()
+                                    .translationY(exitTarget)
+                                    .setDuration(140)
+                                    .start()
+                                showSpotlight(false)
+                            } else {
+                                spotlightBox.animate()
+                                    .translationY(0f)
+                                    .setDuration(180)
+                                    .setInterpolator(OvershootInterpolator(0.9f))
+                                    .start()
+                                animate().alpha(1f).setDuration(160).start()
+                            }
+                            return true
+                        }
+                        dragVelocityTracker?.recycle()
+                        dragVelocityTracker = null
+                    }
+                }
+                return super.dispatchTouchEvent(ev)
+            }
+        }.apply {
             setBackgroundColor(Color.parseColor("#D90B0B10"))
             visibility = View.GONE
             isClickable = true
             setOnClickListener { showSpotlight(false) }
         }
+
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(52), dp(16), dp(24))
+            setPadding(dp(16), dp(50), dp(16), dp(22))
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
-            setOnClickListener { /* consume */ }
         }
+        spotlightBox = box
+
+        val searchRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+
         val searchInput = EditText(this).apply {
             hint = "Поиск приложений (Spotlight)…"
             setHintTextColor(Color.parseColor("#80FFFFFF"))
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            setPadding(dp(16), dp(12), dp(16), dp(12))
+            isSingleLine = true
+            imeOptions = EditorInfo.IME_ACTION_SEARCH
+            setPadding(dp(16), dp(11), dp(16), dp(11))
             setBackgroundResource(R.drawable.bg_dock_liquid_glass)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
-        val resultsScroll = ScrollView(this).apply {
+        spotlightSearchInput = searchInput
+
+        val cancelBtn = TextView(this).apply {
+            text = "Отмена"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setBackgroundResource(R.drawable.bg_dock_liquid_glass)
+            setPadding(dp(14), dp(11), dp(14), dp(11))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginStart = dp(8) }
+            setOnClickListener {
+                it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                showSpotlight(false)
+            }
+        }
+        searchRow.addView(searchInput)
+        searchRow.addView(cancelBtn)
+
+        resultsScroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 0,
                 1f
             ).apply { topMargin = dp(12) }
         }
-        val resultsGrid = GridLayout(this).apply { columnCount = 4 }
+        val resultsGrid = GridLayout(this).apply {
+            columnCount = 4
+            setOnClickListener { showSpotlight(false) }
+        }
         resultsScroll.addView(resultsGrid)
 
         val geminiQuick = TextView(this).apply {
@@ -1319,6 +1463,24 @@ class LauncherActivity : Activity() {
                 launchGemini()
             }
         }
+
+        val dismissHintRow = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(0, dp(12), 0, dp(4))
+            setOnClickListener { showSpotlight(false) }
+        }
+        dismissHintRow.addView(TextView(this).apply {
+            text = "↑ Потяни вверх или нажми «Отмена», чтобы выйти"
+            setTextColor(Color.parseColor("#8CFFFFFF"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            gravity = Gravity.CENTER
+        })
+        dismissHintRow.addView(View(this).apply {
+            setBackgroundResource(R.drawable.bg_ios_home_pill)
+            alpha = 0.65f
+            layoutParams = LinearLayout.LayoutParams(dp(96), dp(4)).apply { topMargin = dp(6) }
+        })
 
         fun fillResults(q: String) {
             resultsGrid.removeAllViews()
@@ -1370,9 +1532,10 @@ class LauncherActivity : Activity() {
             fillResults("")
         }
 
-        box.addView(searchInput)
+        box.addView(searchRow)
         box.addView(resultsScroll)
         box.addView(geminiQuick)
+        box.addView(dismissHintRow)
         overlay.addView(box)
         return overlay
     }
@@ -1725,14 +1888,21 @@ class LauncherActivity : Activity() {
     }
 
     private fun showSpotlight(show: Boolean) {
+        spotlightOverlay.animate().cancel()
+        spotlightBox.animate().cancel()
         if (show) {
             (spotlightOverlay.tag as? Runnable)?.run()
+            spotlightBox.translationY = 0f
             spotlightOverlay.alpha = 0f
             spotlightOverlay.visibility = View.VISIBLE
             spotlightOverlay.animate().alpha(1f).setDuration(180).start()
         } else {
+            spotlightSearchInput.clearFocus()
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            imm?.hideSoftInputFromWindow(spotlightOverlay.windowToken, 0)
             spotlightOverlay.animate().alpha(0f).setDuration(140).withEndAction {
                 spotlightOverlay.visibility = View.GONE
+                spotlightBox.translationY = 0f
             }.start()
         }
     }
@@ -2147,6 +2317,14 @@ class LauncherActivity : Activity() {
             val ch = MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY)
             for (i in 0 until childCount) {
                 getChildAt(i).measure(cw, ch)
+            }
+        }
+
+        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+            super.onSizeChanged(w, h, oldw, oldh)
+            if (w > 0 && w != oldw && childCount > 0) {
+                val clamped = activePage.coerceIn(0, childCount - 1)
+                post { scrollTo(clamped * w, 0) }
             }
         }
 

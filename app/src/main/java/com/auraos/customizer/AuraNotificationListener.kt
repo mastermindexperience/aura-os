@@ -15,6 +15,8 @@ class AuraNotificationListener : NotificationListenerService() {
 
     private var lastNotifKey = ""
     private var lastNotifTimeMs = 0L
+    private var lastMediaKey = ""
+    private var lastMediaTimeMs = 0L
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         sbn ?: return
@@ -35,9 +37,15 @@ class AuraNotificationListener : NotificationListenerService() {
 
         val now = System.currentTimeMillis()
         val key = "${sbn.packageName}|$title|$text"
-        if (!isMedia && key == lastNotifKey && (now - lastNotifTimeMs) < 2000L) return
-        lastNotifKey = key
-        lastNotifTimeMs = now
+        if (isMedia) {
+            if (key == lastMediaKey && (now - lastMediaTimeMs) < 10_000L) return
+            lastMediaKey = key
+            lastMediaTimeMs = now
+        } else {
+            if (key == lastNotifKey && (now - lastNotifTimeMs) < 2500L) return
+            lastNotifKey = key
+            lastNotifTimeMs = now
+        }
 
         val appLabel = try {
             val ai = packageManager.getApplicationInfo(sbn.packageName, 0)

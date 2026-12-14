@@ -17,6 +17,9 @@ class TendiesWallpaperService : WallpaperService() {
 
     companion object {
         const val ACTION_RELOAD_TENDIES = "com.auraos.customizer.ACTION_RELOAD_TENDIES"
+        const val ACTION_REFRESH_PREFS = "com.auraos.customizer.ACTION_REFRESH_PREFS"
+        private const val TRANSITION_FRAME_INTERVAL_NS = 16_000_000L // ~60 FPS during unlock/scrub
+        private const val IDLE_FRAME_INTERVAL_NS = 41_600_000L // ~24 FPS for calm particles/idle
     }
 
     override fun onCreateEngine(): Engine = TendiesEngine()
@@ -26,7 +29,7 @@ class TendiesWallpaperService : WallpaperService() {
         private var renderer: TendiesSceneRenderer? = null
         private var isVisibleNow = false
         private var isRunningLoop = false
-        private var lastFrameNanos = 0L
+        private var lastDrawnNanos = 0L
         private var xOffsetRatio = 0.5f
         private var touchDownY = 0f
         private var isDragging = false
@@ -44,14 +47,28 @@ class TendiesWallpaperService : WallpaperService() {
                     Intent.ACTION_SCREEN_ON -> {
                         val locked = try { keyguardMgr.isKeyguardLocked } catch (_: Exception) { false }
                         renderer?.setState(if (locked) TendiesState.LOCKED else TendiesState.UNLOCK)
-                        if (isVisibleNow) startLoop()
+                        if (isVisibleNow) {
+                            drawOneFrame(0.016f)
+                            startLoopIfNeeded()
+                        }
                     }
                     Intent.ACTION_USER_PRESENT -> {
                         renderer?.setState(TendiesState.UNLOCK)
-                        if (isVisibleNow) startLoop()
+                        if (isVisibleNow) {
+                            drawOneFrame(0.016f)
+                            startLoopIfNeeded()
+                        }
                     }
                     ACTION_RELOAD_TENDIES -> {
                         reloadScene()
+                    }
+                    ACTION_REFRESH_PREFS, PowerManager.ACTION_POWER_SAVE_MODE_CHANGED -> {
+                        renderer?.refreshPrefs()
+                        if (isVisibleNow) {
+                            drawOneFrame(0.016f)
+                            if (renderer?.needsContinuousRedraw() == true) startLoopIfNeeded()
+                            else stopLoop()
+                        }
                     }
                 }
             }
@@ -68,6 +85,8 @@ class TendiesWallpaperService : WallpaperService() {
                 addAction(Intent.ACTION_SCREEN_ON)
                 addAction(Intent.ACTION_USER_PRESENT)
                 addAction(ACTION_RELOAD_TENDIES)
+                addAction(ACTION_REFRESH_PREFS)
+                addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 registerReceiver(sysReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
@@ -96,8 +115,10 @@ class TendiesWallpaperService : WallpaperService() {
                 val interactive = try { powerMgr.isInteractive } catch (_: Exception) { true }
                 val locked = try { keyguardMgr.isKeyguardLocked } catch (_: Exception) { false }
                 if (interactive) {
+                    renderer?.refreshPrefs()
                     renderer?.setState(if (locked) TendiesState.LOCKED else TendiesState.UNLOCK)
-                    startLoop()
+                    drawOneFrame(0.016f)
+                    startLoopIfNeeded()
                 }
             } else {
                 stopLoop()
@@ -112,7 +133,13 @@ class TendiesWallpaperService : WallpaperService() {
             xPixelOffset: Int,
             yPixelOffset: Int
         ) {
-            xOffsetRatio = xOffset.coerceIn(0f, 1f)
+            val next = xOffset.coerceIn(0f, 1f)
+            if (kotlin.math.abs(next - xOffsetRatio) > 0.002f) {
+                xOffsetRatio = next
+                if (isVisibleNow && !isRunningLoop) {
+                    drawOneFrame(0.016f)
+                }
+            }
         }
 
         override fun onTouchEvent(event: MotionEvent?) {
@@ -128,6 +155,7 @@ class TendiesWallpaperService : WallpaperService() {
                         val dy = (touchDownY - event.y).coerceAtLeast(0f)
                         val ratio = (dy / 650f).coerceIn(0f, 1.05f)
                         renderer?.setScrubRatio(ratio)
+                        startLoopIfNeeded()
                     }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
@@ -136,15 +164,20 @@ class TendiesWallpaperService : WallpaperService() {
                         val stillLocked = try { keyguardMgr.isKeyguardLocked } catch (_: Exception) { false }
                         renderer?.endScrub(commitUnlock = !stillLocked || dy > 320f)
                         isDragging = false
+                        startLoopIfNeeded()
                     }
                 }
             }
         }
 
-        private fun startLoop() {
+        private fun startLoopIfNeeded() {
+            if (renderer?.needsContinuousRedraw() != true) {
+                stopLoop()
+                return
+            }
             if (isRunningLoop) return
             isRunningLoop = true
-            lastFrameNanos = SystemClock.elapsedRealtimeNanos()
+            lastDrawnNanos = SystemClock.elapsedRealtimeNanos()
             Choreographer.getInstance().postFrameCallback(this)
         }
 
@@ -161,9 +194,22 @@ class TendiesWallpaperService : WallpaperService() {
                 stopLoop()
                 return
             }
-            val dt = ((frameTimeNanos - lastFrameNanos) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
-            lastFrameNanos = frameTimeNanos
-            drawOneFrame(dt)
+            val r = renderer
+            if (r == null) {
+                stopLoop()
+                return
+            }
+            val elapsedNs = frameTimeNanos - lastDrawnNanos
+            val minIntervalNs = if (r.isTransitioning()) TRANSITION_FRAME_INTERVAL_NS else IDLE_FRAME_INTERVAL_NS
+            if (elapsedNs >= minIntervalNs) {
+                val dt = (elapsedNs / 1_000_000_000f).coerceIn(0.001f, 0.08f)
+                lastDrawnNanos = frameTimeNanos
+                drawOneFrame(dt)
+                if (!r.needsContinuousRedraw()) {
+                    stopLoop()
+                    return
+                }
+            }
             Choreographer.getInstance().postFrameCallback(this)
         }
 
